@@ -1,0 +1,171 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+
+@custom-variant dark (&:is(.dark *));
+
+/* ── Ready? Break! themeable design system ──────────────────────────────────────
+   Semantic tokens from the dark-mode handoff (design_handoff_dark_mode_and_
+   scoring). Light is the default; dark overrides the same names via
+   prefers-color-scheme, so the whole app reskins from the device setting.
+   Coral primary, teal success, amber reward — shared across both themes.
+   ──────────────────────────────────────────────────────────────────────── */
+:root {
+  color-scheme: light;
+
+  /* Surfaces */
+  --background: #fff7ed; /* --surface: warm cream screen */
+  --foreground: #1f2937; /* --fg: ink */
+  --card: #ffffff; /* --surface-2: cards, controls */
+  --card-foreground: #1f2937;
+  --popover: #ffffff;
+  --popover-foreground: #1f2937;
+  --border: #fce0d6; /* peach outline */
+  --border-soft: #f0e6dc; /* subtle dividers */
+  --input: #fce0d6;
+  --hero: #2b3340; /* ink hero panel (stays dark in both themes) */
+  --hero-2: #1f2937;
+
+  /* Text tiers */
+  --muted: #fbeadf;
+  --muted-foreground: #b08968; /* --fg-muted */
+  --fg-subtle: #9c8a7a;
+  --fg-faint: #c0a890;
+
+  /* Accents */
+  --primary: #ff5a5f; /* coral — actions, "you" */
+  --primary-foreground: #ffffff;
+  --primary-soft: #e64449; /* readable coral text */
+  --primary-tint: rgba(255, 90, 95, 0.1);
+  --secondary: #14b8a6; /* teal — success, correct, bonuses */
+  --secondary-foreground: #ffffff; /* --on-teal */
+  --teal-tint: rgba(20, 184, 166, 0.1);
+  --amber: #fbbf24; /* reward / gold / finals */
+  --amber-tint: rgba(251, 191, 36, 0.14);
+  --amber-ink: #b45309; /* readable amber text */
+  --on-amber: #5c4500;
+  --accent: #fce0d6; /* peach hover */
+  --accent-foreground: #1f2937;
+  --destructive: #ef4444;
+  --destructive-foreground: #ffffff;
+  --ring: #ff5a5f;
+  --radius: 1rem;
+
+  /* Elevation */
+  --shadow-card: 0 8px 22px rgba(0, 0, 0, 0.08);
+  --shadow-lift: 0 14px 30px rgba(0, 0, 0, 0.12);
+  --shadow-glow: 0 8px 22px rgba(255, 90, 95, 0.28);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+
+    /* Surfaces */
+    --background: #1e1a17;
+    --foreground: #f5efe6;
+    --card: #2a2420;
+    --card-foreground: #f5efe6;
+    --popover: #2a2420;
+    --popover-foreground: #f5efe6;
+    --border: #3a322b;
+    --border-soft: #2f2823;
+    --input: #3a322b;
+    --hero: #333d4d; /* --surface-3 */
+    --hero-2: #262e39;
+
+    /* Text tiers */
+    --muted: #2f2823;
+    --muted-foreground: #b39a80;
+    --fg-subtle: #8a745f;
+    --fg-faint: #6f5f4e;
+
+    /* Accents */
+    --primary-soft: #ff8488;
+    --primary-tint: rgba(255, 90, 95, 0.12);
+    --secondary: #2dd4bf;
+    --secondary-foreground: #0f2e2a;
+    --teal-tint: rgba(45, 212, 191, 0.12);
+    --amber-tint: rgba(251, 191, 36, 0.1);
+    --amber-ink: #ebcb6e;
+    --accent: #332b25;
+    --accent-foreground: #f5efe6;
+
+    /* Elevation */
+    --shadow-card: 0 8px 22px rgba(0, 0, 0, 0.4);
+    --shadow-lift: 0 12px 28px rgba(0, 0, 0, 0.5);
+    --shadow-glow: 0 8px 22px rgba(255, 90, 95, 0.35);
+  }
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary-soft: var(--primary-soft);
+  --color-primary-tint: var(--primary-tint);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-teal-tint: var(--teal-tint);
+  --color-amber: var(--amber);
+  --color-amber-tint: var(--amber-tint);
+  --color-amber-ink: var(--amber-ink);
+  --color-on-amber: var(--on-amber);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-fg-subtle: var(--fg-subtle);
+  --color-fg-faint: var(--fg-faint);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-border-soft: var(--border-soft);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-hero: var(--hero);
+  --color-hero-2: var(--hero-2);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --font-sans: var(--font-nunito), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-fredoka), var(--font-nunito), sans-serif;
+}
+
+@layer base {
+  * {
+    border-color: var(--border);
+  }
+  body {
+    background-color: var(--background);
+    color: var(--foreground);
+    font-family: var(--font-sans);
+  }
+  /* Playful display type for headings by default. */
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-display);
+  }
+}
+
+/* Confetti particle for the scoring reveal (handoff: Interactions & Behavior).
+   Each particle gets its drift via an inline var; falls, spins 720°, fades. */
+@keyframes confetti-fall {
+  0% {
+    transform: translate(0, -4vh) rotate(0deg);
+    opacity: 1;
+  }
+  80% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate(var(--confetti-drift, 0px), 105vh) rotate(720deg);
+    opacity: 0;
+  }
+}

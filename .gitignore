@@ -1,0 +1,15 @@
+node_modules/
+.next/
+out/
+.env*.local
+.DS_Store
+*.log
+next-env.d.ts
+# convex/_generated/ is committed so the dev-path Vercel build (plain `bun run
+# build`, no `convex deploy` codegen step) can resolve `convex/_generated/api`.
+# Regenerate + commit these when you change the Convex schema or functions.
+.worktrees/
+tsconfig.tsbuildinfo
+*.tsbuildinfo
+coverage/
+.vercel
