@@ -38,9 +38,17 @@ export type ResultLike = {
 };
 
 export function exactScoreMatch(pick: PickLike, res: ResultLike): boolean {
+  // A bonus needs a real recorded scoreline AND a real predicted one —
+  // otherwise undefined === undefined would award exact-score points for
+  // unplayed matches (every slot gets a skeleton results row at setup) or
+  // for picks whose goal steppers were never touched.
+  if (res.winnerGoals == null || res.loserGoals == null) return false;
+  if (pick.winnerGoals == null || pick.loserGoals == null) return false;
   if (pick.winnerGoals !== res.winnerGoals) return false;
   if (pick.loserGoals !== res.loserGoals) return false;
   if (res.result === "PK") {
+    if (res.pkWinner == null || res.pkLoser == null) return false;
+    if (pick.pkWinner == null || pick.pkLoser == null) return false;
     return pick.pkWinner === res.pkWinner && pick.pkLoser === res.pkLoser;
   }
   return true;

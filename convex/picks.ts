@@ -15,6 +15,18 @@ const pickValidator = v.object({
   pkLoser: v.optional(v.number()),
 });
 
+// v.number() is any float64 — NaN, Infinity, negatives and fractions all
+// pass the validator. A stored NaN would poison the Final tiebreaker in
+// leaderboard.ts (NaN !== NaN empties the champion award), so reject
+// anything that isn't a small non-negative integer at the write boundary.
+const MAX_SCORE_VALUE = 99;
+function assertSaneScore(slot: string, field: string, value: number | undefined) {
+  if (value === undefined) return;
+  if (!Number.isInteger(value) || value < 0 || value > MAX_SCORE_VALUE) {
+    throw new ConvexError(`${slot}: ${field} must be a whole number between 0 and ${MAX_SCORE_VALUE}.`);
+  }
+}
+
 export const savePicks = mutation({
   args: {
     contestantId: v.id("contestants"),
@@ -31,6 +43,21 @@ export const savePicks = mutation({
     if (!contestant) throw new ConvexError("Contestant not found.");
 
     const now = Date.now();
+
+    // One pick per slot per submission — a payload carrying two entries for
+    // the same match would otherwise insert contradictory rows, and once the
+    // slot locks the duplicate could never be reconciled.
+    const seenSlots = new Set<string>();
+    for (const p of picks) {
+      if (seenSlots.has(p.slot)) {
+        throw new ConvexError(`Duplicate pick for ${p.slot} in one submission.`);
+      }
+      seenSlots.add(p.slot);
+      assertSaneScore(p.slot, "winnerGoals", p.winnerGoals);
+      assertSaneScore(p.slot, "loserGoals", p.loserGoals);
+      assertSaneScore(p.slot, "pkWinner", p.pkWinner);
+      assertSaneScore(p.slot, "pkLoser", p.pkLoser);
+    }
 
     const existing = await ctx.db
       .query("picks")

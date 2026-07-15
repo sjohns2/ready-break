@@ -22,18 +22,22 @@ export const setup = mutation({
       .query("settings")
       .withIndex("by_key", (q) => q.eq("key", "main"))
       .unique();
-    if (!existing) {
-      await ctx.db.insert("settings", {
-        key: "main",
-        r32LockAt: undefined,
-        r32Locked: false,
-        r16LockAt: R16_DEFAULT_LOCK_AT,
-        r16Locked: false,
-        accessCode,
-      });
-    } else {
-      await ctx.db.patch(existing._id, { accessCode });
+    // setup is unauthenticated by design for first-run bootstrapping, so it
+    // must never touch a live contest: once settings exist, changing the
+    // access code goes through the admin-gated updateCodes/rotateAccessCode.
+    if (existing) {
+      throw new ConvexError(
+        "Already set up — rotate the access code via admin.updateCodes or admin.rotateAccessCode.",
+      );
     }
+    await ctx.db.insert("settings", {
+      key: "main",
+      r32LockAt: undefined,
+      r32Locked: false,
+      r16LockAt: R16_DEFAULT_LOCK_AT,
+      r16Locked: false,
+      accessCode,
+    });
     for (const slot of SLOTS) {
       const row = await ctx.db
         .query("results")
@@ -67,7 +71,14 @@ export const migrate = mutation({
       const legacy = c as LegacyContestant;
       const needsPinHash = !legacy.pinHash;
       if (needsPinHash) {
-        const sentinel = await hashPin(`__legacy__::${legacy.firstName}::${legacy.lastName}`);
+        // The sentinel must be unguessable: recover() accepts any string as
+        // the PIN, so a derivable plaintext (e.g. one built from the public
+        // name) would let anyone take over a migrated contestant. A random
+        // placeholder can never verify — legacy players go through the
+        // forgot-PIN flow instead.
+        const rand = crypto.getRandomValues(new Uint8Array(16));
+        const randomHex = Array.from(rand, (b) => b.toString(16).padStart(2, "0")).join("");
+        const sentinel = await hashPin(`__legacy__::${randomHex}`);
         await ctx.db.patch(c._id, migrateContestant(legacy, sentinel));
       } else {
         await ctx.db.patch(c._id, migrateContestant(legacy, legacy.pinHash));

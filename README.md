@@ -43,13 +43,13 @@ bun run dev
 
 Initialize once (Convex dashboard > Functions):
 ```
-access:setup  { accessCode: "WORLDCUP", adminCode: "pick-something-private" }
+access:setup  { accessCode: "WORLDCUP" }
 ```
-This creates empty result rows for all 31 slots (16 R32 + 8 R16 + 4 QF + 2 SF + 1 F) and sets the default R16 auto-lock to **2026-07-04 17:00 UTC (1:00 PM ET)**.
+This creates empty result rows for all 31 slots (16 R32 + 8 R16 + 4 QF + 2 SF + 1 F) and sets the default R16 auto-lock to **2026-07-04 17:00 UTC (1:00 PM ET)**. It is first-run only — once settings exist it rejects, and the access code rotates through the admin-gated `admin:updateCodes` / `admin:rotateAccessCode`.
 
 If migrating from the old single-`locked` schema:
 ```
-access:migrate  { adminCode: "..." }
+access:migrate  {}
 ```
 
 ## Run of show (timing matters)

@@ -92,7 +92,9 @@ export const leaderboards = query({
 
       for (const slot of SLOT_IDS) {
         const res = resBySlot.get(slot);
-        if (!res) continue;
+        // Skeleton rows exist for every slot from setup onward — only a
+        // recorded winner marks a match as actually played and scorable.
+        if (!res?.winner) continue;
         const round = slotById(slot)?.round;
         if (!round || round === "R32") continue;
         const pick = pickBySlot.get(slot);
