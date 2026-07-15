@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Fredoka, Nunito } from "next/font/google";
 import { Toaster } from "@/components/ui/sonner";
+import { ThemeToggle } from "@/components/ThemeToggle";
 import { Providers } from "./providers";
 import "./globals.css";
 
@@ -25,10 +26,15 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={`${fredoka.variable} ${nunito.variable}`}>
+    // suppressHydrationWarning: next-themes sets class/style on <html> before
+    // hydration, which React would otherwise flag as a mismatch.
+    <html lang="en" className={`${fredoka.variable} ${nunito.variable}`} suppressHydrationWarning>
       <body className="min-h-screen bg-background font-sans text-foreground antialiased">
-        <Providers>{children}</Providers>
-        <Toaster richColors theme="system" position="top-right" />
+        <Providers>
+          {children}
+          <ThemeToggle />
+          <Toaster richColors position="top-right" />
+        </Providers>
       </body>
     </html>
   );

@@ -76,4 +76,5 @@ bunx convex run access:setupAdmins --prod \
 
 - Security is intentionally light (shared code + name + PIN) — fine for a
   trusted pool; anyone with the code can join, so share the URL accordingly.
-- Light mode only; QR image generation and real flag assets are future polish.
+- Light and dark themes (follows the device by default; floating toggle to
+  override). QR image generation and real flag assets are future polish.

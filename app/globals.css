@@ -5,9 +5,10 @@
 
 /* ── Ready? Break! themeable design system ──────────────────────────────────────
    Semantic tokens from the dark-mode handoff (design_handoff_dark_mode_and_
-   scoring). Light is the default; dark overrides the same names via
-   prefers-color-scheme, so the whole app reskins from the device setting.
-   Coral primary, teal success, amber reward — shared across both themes.
+   scoring). Light is the default; dark overrides the same names via the
+   `.dark` class, applied by next-themes (system-following by default, with a
+   manual toggle). Coral primary, teal success, amber reward — shared across
+   both themes.
    ──────────────────────────────────────────────────────────────────────── */
 :root {
   color-scheme: light;
@@ -56,45 +57,43 @@
   --shadow-glow: 0 8px 22px rgba(255, 90, 95, 0.28);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    color-scheme: dark;
+.dark {
+  color-scheme: dark;
 
-    /* Surfaces */
-    --background: #1e1a17;
-    --foreground: #f5efe6;
-    --card: #2a2420;
-    --card-foreground: #f5efe6;
-    --popover: #2a2420;
-    --popover-foreground: #f5efe6;
-    --border: #3a322b;
-    --border-soft: #2f2823;
-    --input: #3a322b;
-    --hero: #333d4d; /* --surface-3 */
-    --hero-2: #262e39;
+  /* Surfaces */
+  --background: #1e1a17;
+  --foreground: #f5efe6;
+  --card: #2a2420;
+  --card-foreground: #f5efe6;
+  --popover: #2a2420;
+  --popover-foreground: #f5efe6;
+  --border: #3a322b;
+  --border-soft: #2f2823;
+  --input: #3a322b;
+  --hero: #333d4d; /* --surface-3 */
+  --hero-2: #262e39;
 
-    /* Text tiers */
-    --muted: #2f2823;
-    --muted-foreground: #b39a80;
-    --fg-subtle: #8a745f;
-    --fg-faint: #6f5f4e;
+  /* Text tiers */
+  --muted: #2f2823;
+  --muted-foreground: #b39a80;
+  --fg-subtle: #8a745f;
+  --fg-faint: #6f5f4e;
 
-    /* Accents */
-    --primary-soft: #ff8488;
-    --primary-tint: rgba(255, 90, 95, 0.12);
-    --secondary: #2dd4bf;
-    --secondary-foreground: #0f2e2a;
-    --teal-tint: rgba(45, 212, 191, 0.12);
-    --amber-tint: rgba(251, 191, 36, 0.1);
-    --amber-ink: #ebcb6e;
-    --accent: #332b25;
-    --accent-foreground: #f5efe6;
+  /* Accents */
+  --primary-soft: #ff8488;
+  --primary-tint: rgba(255, 90, 95, 0.12);
+  --secondary: #2dd4bf;
+  --secondary-foreground: #0f2e2a;
+  --teal-tint: rgba(45, 212, 191, 0.12);
+  --amber-tint: rgba(251, 191, 36, 0.1);
+  --amber-ink: #ebcb6e;
+  --accent: #332b25;
+  --accent-foreground: #f5efe6;
 
-    /* Elevation */
-    --shadow-card: 0 8px 22px rgba(0, 0, 0, 0.4);
-    --shadow-lift: 0 12px 28px rgba(0, 0, 0, 0.5);
-    --shadow-glow: 0 8px 22px rgba(255, 90, 95, 0.35);
-  }
+  /* Elevation */
+  --shadow-card: 0 8px 22px rgba(0, 0, 0, 0.4);
+  --shadow-lift: 0 12px 28px rgba(0, 0, 0, 0.5);
+  --shadow-glow: 0 8px 22px rgba(255, 90, 95, 0.35);
 }
 
 @theme inline {
