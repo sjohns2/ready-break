@@ -1,27 +1,23 @@
 "use client";
 
-// Join deep-link QR (the deferred roadmap component). Encodes
-// `<origin>/join?code=<accessCode>` so a scan lands on the join screen with the
-// access code pre-filled. Uses window.location.origin at runtime, so the same
-// component works on localhost, previews, and production without a hardcoded
-// domain.
+// Sign-in deep-link QR. Encodes the app origin, so a scan lands on the
+// sign-in screen. Uses window.location.origin at runtime — the same
+// component works on localhost, previews, and production.
 
 import { useEffect, useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
 
-export function JoinQRCode({ code, size = 240 }: { code: string; size?: number }) {
+export function SignInQRCode({ size = 240 }: { size?: number }) {
   const [origin, setOrigin] = useState("");
   useEffect(() => {
     setOrigin(window.location.origin);
   }, []);
 
-  const url = origin && code ? `${origin}/join?code=${encodeURIComponent(code)}` : "";
-
   return (
     <div className="rounded-3xl border-2 border-border bg-white p-5 shadow-lg shadow-primary/10">
-      {url ? (
+      {origin ? (
         // High-contrast dark-on-white for reliable scanning.
-        <QRCodeSVG value={url} size={size} level="M" marginSize={0} fgColor="#1f2937" bgColor="#ffffff" />
+        <QRCodeSVG value={origin} size={size} level="M" marginSize={0} fgColor="#1f2937" bgColor="#ffffff" />
       ) : (
         <div
           style={{ width: size, height: size }}

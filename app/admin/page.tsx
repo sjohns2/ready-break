@@ -1,39 +1,44 @@
 "use client";
 
+// Manager dashboard: huddles (create days in advance, edit, publish, drive
+// the TV), roster + PIN resets, and the activity feed. Auth model unchanged
+// from the bracket era: username + password, bearer adminId in localStorage.
+
 import { useEffect, useState } from "react";
-import { useMutation, useQuery, type ReactMutation } from "convex/react";
-import type { FunctionReturnType } from "convex/server";
+import Link from "next/link";
+import { useMutation, useQuery } from "convex/react";
 import { toast } from "sonner";
 import { api } from "../../convex/_generated/api";
 import { Id } from "../../convex/_generated/dataModel";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
-import { Switch } from "@/components/ui/switch";
-import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { RecentActivity } from "../components/RecentActivity";
-import { AdminBracket } from "./AdminBracket";
-import { PinResets } from "./PinResets";
-import { KICKOFFS, formatKickoffET } from "../../convex/lib/schedule";
+import { HuddleEditor } from "./HuddleEditor";
+import { Roster } from "./Roster";
 import { errorMessage } from "@/lib/errors";
+import {
+  localDateString,
+  SECTION_EMOJI,
+  SECTION_IDS,
+  SECTION_LABELS,
+  type SectionId,
+} from "../../convex/lib/huddle";
 
 type Session = { adminId: Id<"admins">; displayName: string };
-type Settings = FunctionReturnType<typeof api.access.getSettings>;
-type SetLockFn = ReactMutation<typeof api.admin.setLock>;
 
 function readSession(): Session | null {
   const id = window.localStorage.getItem("adminId");
   if (!id) return null;
-  const name = window.localStorage.getItem("adminDisplayName") ?? "Admin";
+  const name = window.localStorage.getItem("adminDisplayName") ?? "Manager";
   return { adminId: id as Id<"admins">, displayName: name };
 }
 
 export default function AdminPage() {
-  // localStorage is only read after mount: reading it during the first render
-  // makes the server (login form) and client (panel) disagree and trips
-  // React's hydration check.
+  // localStorage only after mount — hydration safety.
   const [session, setSession] = useState<Session | null>(null);
   const [hydrated, setHydrated] = useState(false);
   useEffect(() => {
@@ -41,8 +46,6 @@ export default function AdminPage() {
     setHydrated(true);
   }, []);
 
-  // verifySession always runs; if the stored id is stale, the query returns
-  // false and the login form is shown below.
   const sessionValid = useQuery(
     api.admin.verifySession,
     session ? { adminId: session.adminId } : "skip",
@@ -58,11 +61,16 @@ export default function AdminPage() {
   if (!session || sessionValid === false) {
     return <LoginForm onLogin={setSession} />;
   }
-  return <Panel session={session} onLogout={() => {
-    window.localStorage.removeItem("adminId");
-    window.localStorage.removeItem("adminDisplayName");
-    setSession(null);
-  }} />;
+  return (
+    <Panel
+      session={session}
+      onLogout={() => {
+        window.localStorage.removeItem("adminId");
+        window.localStorage.removeItem("adminDisplayName");
+        setSession(null);
+      }}
+    />
+  );
 }
 
 function LoginForm({ onLogin }: { onLogin: (s: Session) => void }) {
@@ -89,15 +97,15 @@ function LoginForm({ onLogin }: { onLogin: (s: Session) => void }) {
   }
 
   return (
-    <main className="mx-auto max-w-md px-4 py-10 space-y-4">
-      <h1 className="text-2xl font-semibold tracking-tight">Admin login 🔐</h1>
+    <main className="mx-auto max-w-md space-y-4 px-4 py-10">
+      <h1 className="text-2xl font-semibold tracking-tight">Manager login 🔐</h1>
       {seedStatus && !seedStatus.adminsSeeded && (
         <Card className="border-amber-500/40 bg-amber-500/5">
           <CardHeader>
-            <CardTitle className="text-base">No admins seeded yet</CardTitle>
+            <CardTitle className="text-base">No managers seeded yet</CardTitle>
             <CardDescription>
-              Run <code className="text-xs">bunx convex run access:setupAdmins &apos;{"{"}...{"}"}&apos;</code>{" "}
-              from the terminal to seed the two named admins.
+              Run <code className="text-xs">bunx convex run admin:setupAdmins &apos;{"{"}...{"}"}&apos;</code>{" "}
+              from the terminal to seed manager accounts.
             </CardDescription>
           </CardHeader>
         </Card>
@@ -120,197 +128,190 @@ function LoginForm({ onLogin }: { onLogin: (s: Session) => void }) {
 }
 
 function Panel({ session, onLogout }: { session: Session; onLogout: () => void }) {
-  const settings = useQuery(api.access.getSettings);
-  const results = useQuery(api.admin.allResults) ?? [];
-  const setLock = useMutation(api.admin.setLock);
-  const rotateAccessCode = useMutation(api.admin.rotateAccessCode);
-  const resetAdminPassword = useMutation(api.admin.resetAdminPassword);
-  const pendingResets = useQuery(api.admin.pendingPinResets, { adminId: session.adminId }) ?? [];
-  const contestants = useQuery(api.admin.listContestants, { adminId: session.adminId }) ?? [];
+  const huddles = useQuery(api.huddles.listAll, { adminId: session.adminId }) ?? [];
+  const roster = useQuery(api.admin.listEmployees, { adminId: session.adminId }) ?? [];
+  const create = useMutation(api.huddles.create);
+  const setStatus = useMutation(api.huddles.setStatus);
+  const removeHuddle = useMutation(api.huddles.remove);
+  const setLiveSection = useMutation(api.huddles.setLiveSection);
 
-  const [rotateTo, setRotateTo] = useState("");
-  const [resetPw, setResetPw] = useState({ targetAdminId: "", password: "", newPassword: "" });
+  const today = localDateString(new Date());
+  const [newDate, setNewDate] = useState(today);
+  const [newQuestion, setNewQuestion] = useState("");
+  const [editingId, setEditingId] = useState<Id<"huddles"> | null>(null);
 
-  async function doRotate(e: React.FormEvent) {
+  async function handleCreate(e: React.FormEvent) {
     e.preventDefault();
-    await rotateAccessCode({ adminId: session.adminId, newCode: rotateTo });
-    toast.success("Access code rotated.");
-    setRotateTo("");
-  }
-
-  async function doResetPw(e: React.FormEvent) {
-    e.preventDefault();
-    await resetAdminPassword({
-      adminId: session.adminId,
-      password: resetPw.password,
-      targetAdminId: resetPw.targetAdminId as Id<"admins">,
-      newPassword: resetPw.newPassword,
-    });
-    toast.success("Admin password reset.");
-    setResetPw({ targetAdminId: "", password: "", newPassword: "" });
+    try {
+      const r = await create({
+        adminId: session.adminId,
+        date: newDate,
+        icebreakerQuestion: newQuestion.trim() || undefined,
+      });
+      setNewQuestion("");
+      setEditingId(r.huddleId);
+      toast.success(`Huddle created for ${newDate} — it's a draft until you publish.`);
+    } catch (err: unknown) {
+      toast.error(errorMessage(err, "Couldn't create the huddle."));
+    }
   }
 
   return (
-    <main className="mx-auto max-w-6xl px-4 py-6 space-y-6">
-      <header className="flex items-start justify-between">
+    <main className="mx-auto max-w-2xl px-4 py-6 pb-24">
+      <header className="mb-4 flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Admin · {session.displayName}</h1>
-          <div className="flex gap-3">
-            <a href="/dashboard" className="text-[11px] font-semibold text-muted-foreground underline">
-              View public site →
-            </a>
-            <a href="/qr" className="text-[11px] font-semibold text-primary underline">
-              Share join QR →
-            </a>
-          </div>
+          <div className="font-display text-2xl font-bold text-primary">🏈 Ready? Break!</div>
+          <p className="text-sm font-semibold text-muted-foreground">
+            Manager dashboard — {session.displayName}
+          </p>
         </div>
-        <Button size="sm" variant="outline" onClick={onLogout}>Sign out</Button>
+        <div className="flex gap-1">
+          <Button asChild variant="outline" size="sm" className="rounded-2xl text-xs">
+            <Link href="/display" target="_blank">Open TV display ↗</Link>
+          </Button>
+          <Button variant="ghost" size="sm" className="rounded-2xl text-xs" onClick={onLogout}>
+            Log out
+          </Button>
+        </div>
       </header>
 
-      <Tabs defaultValue="matches">
-        <TabsList className="w-full sm:w-auto">
-          <TabsTrigger value="matches">⚽ Matches</TabsTrigger>
-          <TabsTrigger value="tools">
-            🔧 Tools
-            {pendingResets.length > 0 && (
-              <Badge className="ml-1 h-5 min-w-5 justify-center px-1">{pendingResets.length}</Badge>
-            )}
-          </TabsTrigger>
+      <Tabs defaultValue="huddles">
+        <TabsList className="grid w-full grid-cols-3">
+          <TabsTrigger value="huddles">Huddles</TabsTrigger>
+          <TabsTrigger value="roster">Roster</TabsTrigger>
+          <TabsTrigger value="activity">Activity</TabsTrigger>
         </TabsList>
 
-        <TabsContent value="matches" className="space-y-6 pt-2">
-          <LockControls settings={settings} setLock={setLock} adminId={session.adminId} />
-          <AdminBracket adminId={session.adminId} results={results} />
+        <TabsContent value="huddles" className="mt-3 space-y-4">
+          <Card className="rounded-3xl">
+            <CardHeader>
+              <CardTitle className="text-base">New huddle</CardTitle>
+              <CardDescription>Set up as many days ahead as you like — drafts stay hidden until published.</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <form className="flex flex-wrap items-end gap-2" onSubmit={handleCreate}>
+                <div>
+                  <Label htmlFor="date">Date</Label>
+                  <Input id="date" type="date" value={newDate} onChange={(e) => setNewDate(e.target.value)} required />
+                </div>
+                <div className="min-w-48 flex-1">
+                  <Label htmlFor="q">Icebreaker (optional)</Label>
+                  <Input id="q" value={newQuestion} onChange={(e) => setNewQuestion(e.target.value)} placeholder="What 3 things would you take to a deserted island?" />
+                </div>
+                <Button type="submit" className="rounded-2xl font-display font-semibold">Create</Button>
+              </form>
+            </CardContent>
+          </Card>
+
+          {huddles.map((h) => (
+            <Card key={h._id} className="rounded-3xl">
+              <CardHeader>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <CardTitle className="text-base">
+                    {h.date}
+                    {h.date === today && <span className="ml-2 text-xs font-semibold text-primary-soft">today</span>}
+                    <Badge variant={h.status === "published" ? "default" : "outline"} className="ml-2 rounded-full text-[10px]">
+                      {h.status}
+                    </Badge>
+                  </CardTitle>
+                  <div className="flex flex-wrap gap-1">
+                    <Button size="sm" variant="outline" className="rounded-2xl text-xs" onClick={() => setEditingId(editingId === h._id ? null : h._id)}>
+                      {editingId === h._id ? "Close editor" : "Edit"}
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="rounded-2xl text-xs"
+                      onClick={async () => {
+                        try {
+                          await setStatus({
+                            adminId: session.adminId,
+                            huddleId: h._id,
+                            status: h.status === "published" ? "draft" : "published",
+                          });
+                          toast.success(h.status === "published" ? "Unpublished." : "Published! 🎉");
+                        } catch (err: unknown) {
+                          toast.error(errorMessage(err, "Couldn't update."));
+                        }
+                      }}
+                    >
+                      {h.status === "published" ? "Unpublish" : "Publish"}
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      className="rounded-2xl text-xs text-destructive"
+                      onClick={async () => {
+                        if (!window.confirm(`Delete the ${h.date} huddle? This can't be undone.`)) return;
+                        try {
+                          await removeHuddle({ adminId: session.adminId, huddleId: h._id });
+                          if (editingId === h._id) setEditingId(null);
+                          toast.success("Deleted.");
+                        } catch (err: unknown) {
+                          toast.error(errorMessage(err, "Couldn't delete."));
+                        }
+                      }}
+                    >
+                      Delete
+                    </Button>
+                  </div>
+                </div>
+                {h.status === "published" && h.date === today && (
+                  <div className="mt-2">
+                    <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                      TV display — what&apos;s on screen
+                    </p>
+                    <div className="flex flex-wrap gap-1">
+                      <Button
+                        size="sm"
+                        variant={!h.liveSection ? "default" : "outline"}
+                        className="rounded-2xl text-xs"
+                        onClick={() => setLiveSection({ adminId: session.adminId, huddleId: h._id, section: null })}
+                      >
+                        Agenda
+                      </Button>
+                      {SECTION_IDS.map((s: SectionId) => (
+                        <Button
+                          key={s}
+                          size="sm"
+                          variant={h.liveSection === s ? "default" : "outline"}
+                          className="rounded-2xl text-xs"
+                          onClick={() => setLiveSection({ adminId: session.adminId, huddleId: h._id, section: s })}
+                        >
+                          {SECTION_EMOJI[s]} {SECTION_LABELS[s]}
+                        </Button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </CardHeader>
+              {editingId === h._id && (
+                <CardContent>
+                  <HuddleEditor adminId={session.adminId} huddle={h} roster={roster} />
+                </CardContent>
+              )}
+            </Card>
+          ))}
+          {huddles.length === 0 && (
+            <p className="text-sm text-muted-foreground">No huddles yet — create your first one above.</p>
+          )}
         </TabsContent>
 
-        <TabsContent value="tools" className="pt-2">
-          <div className="grid gap-6 md:grid-cols-2">
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-base">Rotate access code</CardTitle>
-                <CardDescription>For when the QR passcode leaks. No password re-prompt.</CardDescription>
-              </CardHeader>
-              <CardContent>
-                <form onSubmit={doRotate} className="flex items-end gap-2">
-                  <div className="flex-1">
-                    <Label htmlFor="rotate">New code</Label>
-                    <Input id="rotate" value={rotateTo} onChange={(e) => setRotateTo(e.target.value)} required />
-                  </div>
-                  <Button type="submit">Rotate</Button>
-                </form>
-              </CardContent>
-            </Card>
+        <TabsContent value="roster" className="mt-3">
+          <Roster adminId={session.adminId} />
+        </TabsContent>
 
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-base">PIN resets</CardTitle>
-                <CardDescription>
-                  Temp PINs are shown once and force a change at next sign-in. Re-prompts your password.
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                <PinResets
-                  adminId={session.adminId}
-                  pending={pendingResets}
-                  contestants={contestants}
-                />
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-base">Reset an admin password</CardTitle>
-                <CardDescription>Destructive — re-prompts your password.</CardDescription>
-              </CardHeader>
-              <CardContent>
-                <form onSubmit={doResetPw} className="space-y-2">
-                  <Input placeholder="Target admin id" value={resetPw.targetAdminId} onChange={(e) => setResetPw({ ...resetPw, targetAdminId: e.target.value })} required />
-                  <Input type="password" placeholder="Your CURRENT password" value={resetPw.password} onChange={(e) => setResetPw({ ...resetPw, password: e.target.value })} required />
-                  <Input type="password" placeholder="New password" value={resetPw.newPassword} onChange={(e) => setResetPw({ ...resetPw, newPassword: e.target.value })} required />
-                  <Button type="submit" className="w-full">Reset password</Button>
-                </form>
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-base">Recent admin activity</CardTitle>
-                <CardDescription>Latest entries, newest first.</CardDescription>
-              </CardHeader>
-              <CardContent className="text-xs">
-                <RecentActivity limit={25} />
-              </CardContent>
-            </Card>
-          </div>
+        <TabsContent value="activity" className="mt-3">
+          <Card className="rounded-3xl">
+            <CardHeader>
+              <CardTitle className="text-base">Recent manager activity</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <RecentActivity />
+            </CardContent>
+          </Card>
         </TabsContent>
       </Tabs>
     </main>
-  );
-}
-
-function LockControls({
-  settings, setLock, adminId,
-}: {
-  settings: Settings | undefined;
-  setLock: SetLockFn;
-  adminId: Id<"admins">;
-}) {
-  const r32Locked = !!settings?.r32Locked;
-  const r16Locked = !!settings?.r16Locked;
-
-  async function setManual(round: "R32" | "R16", value: boolean) {
-    await setLock({ adminId, round, mode: "manual", value });
-  }
-
-  return (
-    <Card className="border-amber-500/40 bg-amber-500/5">
-      <CardHeader>
-        <CardTitle className="text-base">Lock controls</CardTitle>
-        <CardDescription>
-          Each match locks automatically at its real kickoff. These switches are an
-          emergency force-lock only (R16+ also closes joining).
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="grid gap-4 sm:grid-cols-2">
-        <LockRow label="R32 (tutorial)" isLocked={r32Locked} onManual={(v) => setManual("R32", v)} />
-        <LockRow label="R16+ (everything)" isLocked={r16Locked} onManual={(v) => setManual("R16", v)} />
-        <div className="sm:col-span-2 border-t pt-3">
-          <p className="mb-1 text-xs font-semibold text-muted-foreground">Kickoff / lock schedule (ET)</p>
-          <div className="grid grid-cols-2 gap-x-6 gap-y-0.5 text-xs sm:grid-cols-4">
-            {Object.entries(KICKOFFS)
-              .sort(([, a], [, b]) => a - b)
-              .map(([slotId, at]) => (
-                <div key={slotId} className="flex justify-between gap-2">
-                  <span className="font-medium">{slotId}</span>
-                  <span className={Date.now() >= at ? "text-muted-foreground line-through" : ""}>
-                    {formatKickoffET(at)}
-                  </span>
-                </div>
-              ))}
-          </div>
-        </div>
-      </CardContent>
-    </Card>
-  );
-}
-
-function LockRow({
-  label, isLocked, onManual,
-}: {
-  label: string;
-  isLocked: boolean;
-  onManual: (v: boolean) => void;
-}) {
-  return (
-    <div className="flex items-center justify-between">
-      <div className="flex items-center gap-2">
-        <span className="font-medium">{label}</span>
-        {isLocked ? <Badge variant="destructive">Force-locked</Badge> : <Badge>Auto (per match)</Badge>}
-      </div>
-      <div className="flex items-center gap-2">
-        <Label htmlFor={`manual-${label}`} className="text-xs">Force lock</Label>
-        <Switch id={`manual-${label}`} checked={isLocked} onCheckedChange={(v) => onManual(v)} />
-      </div>
-    </div>
   );
 }

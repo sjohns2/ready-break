@@ -1,479 +1,117 @@
+// Employee auth lifecycle: claim → sign in → change PIN → forgot-PIN flow.
 import { convexTest } from "convex-test";
-import { afterEach, expect, test, vi } from "vitest";
+import { expect, test } from "vitest";
 import schema from "../../convex/schema";
 import { api } from "../../convex/_generated/api";
 
-afterEach(() => vi.useRealTimers());
-
-// Module map for convex-test. Glob picks up every function file under
-// convex/, including the generated stubs that ship with Phase 02 testing.
 const modules = import.meta.glob("../../convex/**/*.ts");
 
-async function seedSettings(
+async function seedEmployee(
   t: ReturnType<typeof convexTest>,
-  opts: {
-    accessCode?: string;
-    r16Locked?: boolean;
-    r16LockAt?: number;
-  } = {},
+  overrides: Partial<{ employeeCode: string; firstName: string; lastName: string; active: boolean }> = {},
 ) {
-  await t.run(async (ctx) => {
-    await ctx.db.insert("settings", {
-      key: "main",
-      accessCode: opts.accessCode ?? "WORLDCUP",
-      r16Locked: opts.r16Locked ?? false,
-      r16LockAt: opts.r16LockAt,
-    });
-  });
+  return await t.run(async (ctx) =>
+    ctx.db.insert("employees", {
+      employeeCode: "E100",
+      firstName: "Jordan",
+      lastName: "Lee",
+      active: true,
+      ...overrides,
+    }),
+  );
 }
 
-test("join rejects when access code is wrong (case-insensitive)", async () => {
-  vi.useFakeTimers();
-  vi.setSystemTime(Date.UTC(2026, 6, 10)); // mid-tournament, before JOIN_CLOSES_AT
+test("claim on an unknown ID rejects with a roster hint", async () => {
   const t = convexTest(schema, modules);
-  await seedSettings(t, { accessCode: "WORLDCUP" });
   await expect(
-    t.mutation(api.access.join, {
-      code: "wrong",
-      firstName: "A",
-      lastName: "B",
-      pin: "1234",
-    }),
-  ).rejects.toThrow(/wrong access code/i);
+    t.mutation(api.access.claim, { employeeCode: "E999", pin: "1234" }),
+  ).rejects.toThrow("ask a manager to add you");
+});
 
-  // Case insensitive — lowercase input matches uppercase stored code.
+test("claim sets the PIN and sign-in works from then on; codes are case/space-insensitive", async () => {
+  const t = convexTest(schema, modules);
+  await seedEmployee(t);
+  const claimed = await t.mutation(api.access.claim, { employeeCode: " e100 ", pin: "1234" });
+  expect(claimed.firstName).toBe("Jordan");
+  const signedIn = await t.mutation(api.access.signIn, { employeeCode: "E100", pin: "1234" });
+  expect(signedIn.employeeId).toBe(claimed.employeeId);
+  expect(signedIn.mustChangePin).toBe(false);
+});
+
+test("claiming an already-claimed ID throws the verbatim ALREADY_CLAIMED token", async () => {
+  const t = convexTest(schema, modules);
+  await seedEmployee(t);
+  await t.mutation(api.access.claim, { employeeCode: "E100", pin: "1234" });
   await expect(
-    t.mutation(api.access.join, {
-      code: "worldcup",
-      firstName: "Case",
-      lastName: "Insensitive",
-      pin: "1234",
-    }),
-  ).resolves.toBeDefined();
-});
-
-test("join creates a contestant and stores a hash (never plaintext)", async () => {
-  vi.useFakeTimers();
-  vi.setSystemTime(Date.UTC(2026, 6, 10)); // mid-tournament, before JOIN_CLOSES_AT
-  const t = convexTest(schema, modules);
-  await seedSettings(t, { accessCode: "WORLDCUP" });
-
-  const result = await t.mutation(api.access.join, {
-    code: "WORLDCUP",
-    firstName: "Alice",
-    lastName: "Anders",
-    pin: "4321",
-  });
-
-  // Phase 02 contract: return shape wraps the contestant id so the client can
-  // route to dashboard or recover without a second query.
-  expect(result).toMatchObject({ contestantId: expect.any(String) });
-
-  const row = await t.run(async (ctx) => {
-    return await ctx.db.query("contestants").first();
-  });
-  expect(row).not.toBeNull();
-  expect(row!.pinHash).toMatch(/^pbkdf2\$/);
-  expect(row!.pinHash).not.toBe("4321");
-  expect(row!.pinHash.length).toBeGreaterThan(20);
-  expect(row!.submitted).toBe(false);
-});
-
-test("join throws NAME_TAKEN when a contestant with that name exists", async () => {
-  vi.useFakeTimers();
-  vi.setSystemTime(Date.UTC(2026, 6, 10)); // mid-tournament, before JOIN_CLOSES_AT
-  const t = convexTest(schema, modules);
-  await seedSettings(t, { accessCode: "WORLDCUP" });
-  await t.mutation(api.access.join, {
-    code: "WORLDCUP",
-    firstName: "Alex",
-    lastName: "Lopez",
-    pin: "1234",
-  });
-
+    t.mutation(api.access.claim, { employeeCode: "E100", pin: "9999" }),
+  ).rejects.toThrow("ALREADY_CLAIMED");
+  // The original PIN still works — the second claim changed nothing.
   await expect(
-    t.mutation(api.access.join, {
-      code: "WORLDCUP",
-      firstName: "Alex",
-      lastName: "Lopez",
-      pin: "5678",
-    }),
-  ).rejects.toThrow("NAME_TAKEN");
+    t.mutation(api.access.signIn, { employeeCode: "E100", pin: "1234" }),
+  ).resolves.toMatchObject({ firstName: "Jordan" });
 });
 
-test("join stays open mid-tournament even after early kickoffs (latecomers welcome)", async () => {
-  vi.useFakeTimers();
-  vi.setSystemTime(Date.UTC(2026, 6, 10)); // mid-tournament: R16 done, QFs underway
+test("sign-in on an unclaimed ID throws the verbatim NOT_CLAIMED token", async () => {
   const t = convexTest(schema, modules);
-  await seedSettings(t, {
-    accessCode: "WORLDCUP",
-    r16LockAt: Date.UTC(2026, 6, 4, 17), // legacy lock, passed — must be ignored
-  });
+  await seedEmployee(t);
   await expect(
-    t.mutation(api.access.join, {
-      code: "WORLDCUP",
-      firstName: "Late",
-      lastName: "Comer",
-      pin: "1234",
-    }),
-  ).resolves.toBeDefined();
+    t.mutation(api.access.signIn, { employeeCode: "E100", pin: "1234" }),
+  ).rejects.toThrow("NOT_CLAIMED");
 });
 
-test("join closes at the Final's kickoff", async () => {
-  vi.useFakeTimers();
-  vi.setSystemTime(Date.UTC(2026, 6, 19, 19)); // Final kickoff
+test("wrong PIN rejects; non-4-digit claim PIN rejects", async () => {
   const t = convexTest(schema, modules);
-  await seedSettings(t, { accessCode: "WORLDCUP" });
+  await seedEmployee(t);
   await expect(
-    t.mutation(api.access.join, {
-      code: "WORLDCUP",
-      firstName: "Too",
-      lastName: "Late",
-      pin: "1234",
-    }),
-  ).rejects.toThrow("Joining is closed — the Final has kicked off.");
-});
-
-test("manual r16Locked emergency switch still closes joining", async () => {
-  vi.useFakeTimers();
-  vi.setSystemTime(Date.UTC(2026, 6, 10));
-  const t = convexTest(schema, modules);
-  await seedSettings(t, { accessCode: "WORLDCUP", r16Locked: true });
+    t.mutation(api.access.claim, { employeeCode: "E100", pin: "12" }),
+  ).rejects.toThrow("PIN must be 4 digits.");
+  await t.mutation(api.access.claim, { employeeCode: "E100", pin: "1234" });
   await expect(
-    t.mutation(api.access.join, {
-      code: "WORLDCUP",
-      firstName: "Force",
-      lastName: "Closed",
-      pin: "1234",
-    }),
-  ).rejects.toThrow("Joining is closed — the Final has kicked off.");
+    t.mutation(api.access.signIn, { employeeCode: "E100", pin: "4321" }),
+  ).rejects.toThrow("Wrong PIN.");
 });
 
-// ----- Task 2 — recover ---------------------------------------------------
-
-test("recover returns the existing contestantId on correct PIN", async () => {
-  vi.useFakeTimers();
-  vi.setSystemTime(Date.UTC(2026, 6, 10)); // mid-tournament, before JOIN_CLOSES_AT
+test("inactive employees can neither claim nor sign in", async () => {
   const t = convexTest(schema, modules);
-  await seedSettings(t, { accessCode: "WORLDCUP" });
-  const created = await t.mutation(api.access.join, {
-    code: "WORLDCUP",
-    firstName: "Alex",
-    lastName: "Lopez",
-    pin: "1234",
-  });
-
-  const recovered = await t.mutation(api.access.recover, {
-    firstName: "Alex",
-    lastName: "Lopez",
-    pin: "1234",
-  });
-  expect(recovered).toMatchObject({
-    contestantId: created.contestantId,
-    mustChangePin: false,
-  });
-});
-
-test("recover surfaces mustChangePin=true after an admin temp-PIN reset", async () => {
-  const t = convexTest(schema, modules);
-  await t.run(async (ctx) => {
-    const { hashPin } = await import("../../convex/lib/crypto");
-    await ctx.db.insert("contestants", {
-      firstName: "Tempy",
-      lastName: "Pin",
-      pinHash: await hashPin("7777"),
-      submitted: false,
-      mustChangePin: true,
-    });
-  });
-
-  const recovered = await t.mutation(api.access.recover, {
-    firstName: "Tempy",
-    lastName: "Pin",
-    pin: "7777",
-  });
-  expect(recovered).toMatchObject({ mustChangePin: true });
-});
-
-test("recover rejects on wrong PIN", async () => {
-  const t = convexTest(schema, modules);
-  await t.run(async (ctx) => {
-    await ctx.db.insert("settings", { key: "main", accessCode: "WORLDCUP", r16Locked: false });
-    const { hashPin } = await import("../../convex/lib/crypto");
-    await ctx.db.insert("contestants", {
-      firstName: "Alex",
-      lastName: "Lopez",
-      pinHash: await hashPin("1234"),
-      submitted: false,
-    });
-  });
-
+  await seedEmployee(t, { active: false });
   await expect(
-    t.mutation(api.access.recover, {
-      firstName: "Alex",
-      lastName: "Lopez",
-      pin: "0000",
-    }),
-  ).rejects.toThrow(/wrong pin/i);
-});
-
-test("recover throws when the name is unknown", async () => {
-  const t = convexTest(schema, modules);
-  await seedSettings(t, { accessCode: "WORLDCUP" });
+    t.mutation(api.access.claim, { employeeCode: "E100", pin: "1234" }),
+  ).rejects.toThrow("inactive");
   await expect(
-    t.mutation(api.access.recover, {
-      firstName: "Nobody",
-      lastName: "Here",
-      pin: "1234",
-    }),
-  ).rejects.toThrow(/not found/i);
+    t.mutation(api.access.signIn, { employeeCode: "E100", pin: "1234" }),
+  ).rejects.toThrow("inactive");
 });
 
-test("recover with the correct PIN clears a pending forgot-PIN request", async () => {
+test("changePin requires the current PIN and swaps it", async () => {
   const t = convexTest(schema, modules);
-  await t.run(async (ctx) => {
-    const { hashPin } = await import("../../convex/lib/crypto");
-    await ctx.db.insert("contestants", {
-      firstName: "Stale",
-      lastName: "Request",
-      pinHash: await hashPin("7777"),
-      submitted: false,
-      pinResetRequestedAt: 1234,
-    });
-  });
+  await seedEmployee(t);
+  const { employeeId } = await t.mutation(api.access.claim, { employeeCode: "E100", pin: "1234" });
+  await expect(
+    t.mutation(api.access.changePin, { employeeId, currentPin: "0000", newPin: "5678" }),
+  ).rejects.toThrow("Wrong PIN.");
+  await t.mutation(api.access.changePin, { employeeId, currentPin: "1234", newPin: "5678" });
+  await expect(
+    t.mutation(api.access.signIn, { employeeCode: "E100", pin: "5678" }),
+  ).resolves.toMatchObject({ employeeId });
+});
 
-  await t.mutation(api.access.recover, {
-    firstName: "Stale",
-    lastName: "Request",
-    pin: "7777",
-  });
-
-  const row = await t.run(async (ctx) => ctx.db.query("contestants").first());
+test("requestPinReset flags the employee; a successful sign-in clears the flag", async () => {
+  const t = convexTest(schema, modules);
+  const id = await seedEmployee(t);
+  await t.mutation(api.access.claim, { employeeCode: "E100", pin: "1234" });
+  await t.mutation(api.access.requestPinReset, { employeeCode: "E100" });
+  let row = await t.run(async (ctx) => ctx.db.get(id));
+  expect(row?.pinResetRequestedAt).toBeTypeOf("number");
+  await t.mutation(api.access.signIn, { employeeCode: "E100", pin: "1234" });
+  row = await t.run(async (ctx) => ctx.db.get(id));
   expect(row?.pinResetRequestedAt).toBeUndefined();
 });
 
-// ----- Task 3 — setupAdmins ----------------------------------------------
-
-test("setupAdmins rejects when admins already seeded (ADR 0007)", async () => {
+test("getEmployee returns profile without pinHash, null for missing", async () => {
   const t = convexTest(schema, modules);
-  await t.run(async (ctx) => {
-    await ctx.db.insert("admins", {
-      username: "seed",
-      displayName: "Seed",
-      passwordHash: "pbkdf2$100000$AAAA$BBBB",
-    });
-  });
-
-  await expect(
-    t.mutation(api.access.setupAdmins, {
-      admins: [
-        { username: "second", displayName: "Second", password: "abcdefgh" },
-      ],
-    }),
-  ).rejects.toThrow(/already seeded/i);
-});
-
-test("setupAdmins seeds two admins when count is zero", async () => {
-  const t = convexTest(schema, modules);
-  const result = await t.mutation(api.access.setupAdmins, {
-    admins: [
-      { username: "organizer", displayName: "Org", password: "organizer-pw" },
-      { username: "coworker", displayName: "Coworker", password: "coworker-pw" },
-    ],
-  });
-
-  expect(result).toMatchObject([
-    { username: "organizer", adminId: expect.any(String) },
-    { username: "coworker", adminId: expect.any(String) },
-  ]);
-
-  const rows = await t.run(async (ctx) => ctx.db.query("admins").collect());
-  expect(rows).toHaveLength(2);
-  expect(rows.find((r) => r.username === "organizer")!.passwordHash).toMatch(/^pbkdf2\$/);
-  expect(rows.find((r) => r.username === "coworker")!.passwordHash).toMatch(/^pbkdf2\$/);
-});
-
-test("setupAdmins hashes passwords (no plaintext stored)", async () => {
-  const t = convexTest(schema, modules);
-  await t.mutation(api.access.setupAdmins, {
-    admins: [
-      { username: "organizer", displayName: "Org", password: "organizer-pw" },
-      { username: "coworker", displayName: "Coworker", password: "coworker-pw" },
-    ],
-  });
-
-  const rows = await t.run(async (ctx) => ctx.db.query("admins").collect());
-  for (const r of rows) {
-    expect(r.passwordHash).not.toBe(`${r.username}-pw`);
-    expect(r.passwordHash.startsWith("pbkdf2$")).toBe(true);
-  }
-});
-
-// ----- Task 4 — isSeeded --------------------------------------------------
-
-test("isSeeded returns adminsSeeded=false on fresh deployment", async () => {
-  const t = convexTest(schema, modules);
-  const seeded = await t.query(api.access.isSeeded, {});
-  expect(seeded).toEqual({ adminsSeeded: false, accessCode: null });
-});
-
-test("isSeeded returns adminsSeeded=true after setupAdmins", async () => {
-  const t = convexTest(schema, modules);
-  await t.mutation(api.access.setupAdmins, {
-    admins: [
-      { username: "organizer", displayName: "Org", password: "organizer-pw" },
-    ],
-  });
-  const seeded = await t.query(api.access.isSeeded, {});
-  expect(seeded).toEqual({ adminsSeeded: true, accessCode: null });
-});
-
-test("isSeeded exposes the accessCode (used by the QR fallback)", async () => {
-  const t = convexTest(schema, modules);
-  await t.run(async (ctx) => {
-    await ctx.db.insert("settings", {
-      key: "main",
-      accessCode: "QUADCUP",
-      r16Locked: false,
-    });
-  });
-  const seeded = await t.query(api.access.isSeeded, {});
-  expect(seeded).toEqual({ adminsSeeded: false, accessCode: "QUADCUP" });
-});
-
-// ----- Task 5 — getSettings extension -----------------------------------
-
-test("getSettings returns accessCodeValid:false and accessCode:null when no settings row", async () => {
-  const t = convexTest(schema, modules);
-  const s = await t.query(api.access.getSettings, {});
-  expect(s.accessCodeValid).toBe(false);
-  expect(s.accessCode).toBeNull();
-  expect(s.r16Locked).toBe(false);
-  expect(s.r32Locked).toBe(false);
-});
-
-test("getSettings returns accessCodeValid:true and the literal accessCode after setup", async () => {
-  const t = convexTest(schema, modules);
-  await seedSettings(t, { accessCode: "TEST-CODE" });
-  const s = await t.query(api.access.getSettings, {});
-  expect(s.accessCode).toBe("TEST-CODE");
-  expect(s.accessCodeValid).toBe(true);
-});
-
-test("getSettings always returns the accessCodeValid boolean (never undefined)", async () => {
-  // The gate UI keys off `accessCodeValid` being a real boolean, so the
-  // null-settings branch must normalise the field explicitly.
-  const t = convexTest(schema, modules);
-  const s = await t.query(api.access.getSettings, {});
-  expect(typeof s.accessCodeValid).toBe("boolean");
-});
-
-// ----- PIN reset request (2026-07 spec) ------------------------------------
-
-test("requestPinReset stamps a pending request for an existing name", async () => {
-  const t = convexTest(schema, modules);
-  await t.run(async (ctx) => {
-    const { hashPin } = await import("../../convex/lib/crypto");
-    await ctx.db.insert("contestants", {
-      firstName: "Rita",
-      lastName: "Reset",
-      pinHash: await hashPin("1111"),
-      submitted: false,
-    });
-  });
-
-  await t.mutation(api.access.requestPinReset, {
-    firstName: " Rita ", // trimmed, matching join/recover semantics
-    lastName: "Reset",
-  });
-
-  const row = await t.run(async (ctx) => ctx.db.query("contestants").first());
-  expect(row?.pinResetRequestedAt).toEqual(expect.any(Number));
-});
-
-test("requestPinReset re-request refreshes the timestamp (idempotent queue)", async () => {
-  const t = convexTest(schema, modules);
-  await t.run(async (ctx) => {
-    const { hashPin } = await import("../../convex/lib/crypto");
-    await ctx.db.insert("contestants", {
-      firstName: "Rita",
-      lastName: "Reset",
-      pinHash: await hashPin("1111"),
-      submitted: false,
-    });
-  });
-
-  await t.mutation(api.access.requestPinReset, { firstName: "Rita", lastName: "Reset" });
-  const first = await t.run(async (ctx) => ctx.db.query("contestants").first());
-  await t.mutation(api.access.requestPinReset, { firstName: "Rita", lastName: "Reset" });
-  const second = await t.run(async (ctx) => ctx.db.query("contestants").first());
-
-  // Still a single contestant row; timestamp moved forward (or equal on a
-  // same-millisecond run).
-  expect(second?.pinResetRequestedAt).toBeGreaterThanOrEqual(
-    first?.pinResetRequestedAt ?? Infinity,
-  );
-});
-
-test("requestPinReset throws for unknown names", async () => {
-  const t = convexTest(schema, modules);
-  await expect(
-    t.mutation(api.access.requestPinReset, { firstName: "No", lastName: "Body" }),
-  ).rejects.toThrow(/no bracket found/i);
-});
-
-// ----- changePin (2026-07 spec) ---------------------------------------------
-
-async function seedTempPinContestant(t: ReturnType<typeof convexTest>) {
-  return await t.run(async (ctx) => {
-    const { hashPin } = await import("../../convex/lib/crypto");
-    return await ctx.db.insert("contestants", {
-      firstName: "Change",
-      lastName: "Me",
-      pinHash: await hashPin("0000"),
-      submitted: false,
-      mustChangePin: true,
-    });
-  });
-}
-
-test("changePin swaps the hash and clears mustChangePin", async () => {
-  const t = convexTest(schema, modules);
-  const contestantId = await seedTempPinContestant(t);
-
-  await t.mutation(api.access.changePin, {
-    contestantId,
-    currentPin: "0000",
-    newPin: "4242",
-  });
-
-  const row = await t.run(async (ctx) => ctx.db.get(contestantId));
-  const { verifyPin } = await import("../../convex/lib/crypto");
-  expect(await verifyPin("4242", row!.pinHash)).toBe(true);
-  expect(await verifyPin("0000", row!.pinHash)).toBe(false);
-  expect(row?.mustChangePin).toBeUndefined();
-});
-
-test("changePin rejects a wrong current PIN", async () => {
-  const t = convexTest(schema, modules);
-  const contestantId = await seedTempPinContestant(t);
-  await expect(
-    t.mutation(api.access.changePin, {
-      contestantId,
-      currentPin: "9999",
-      newPin: "4242",
-    }),
-  ).rejects.toThrow(/wrong pin/i);
-});
-
-test("changePin rejects a malformed new PIN", async () => {
-  const t = convexTest(schema, modules);
-  const contestantId = await seedTempPinContestant(t);
-  await expect(
-    t.mutation(api.access.changePin, {
-      contestantId,
-      currentPin: "0000",
-      newPin: "12a",
-    }),
-  ).rejects.toThrow(/pin must be 4 digits/i);
+  const id = await seedEmployee(t);
+  const profile = await t.query(api.access.getEmployee, { employeeId: id });
+  expect(profile).toMatchObject({ employeeCode: "E100", firstName: "Jordan" });
+  expect(profile && "pinHash" in profile).toBe(false);
+  expect(await t.query(api.access.getEmployee, {})).toBeNull();
 });

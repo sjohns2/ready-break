@@ -1,39 +1,60 @@
 # Ready? Break!
 
-A World Cup bracket prediction game. Round-of-32-and-beyond prediction contest.
+A daily team-huddle app for retail stores — the morning meeting, on every
+employee's phone, with a live display for the break-room TV.
 Next.js (App Router) + Convex + Tailwind v4 + shadcn/ui.
-Kahoot-style join (shared code + name), Simple and Advanced brackets, two live
-leaderboards with **Champion** and **Golden Boot** awards.
 
-## R32 = Tutorial Round
+Employees scan a QR code, sign in with their **employee ID + a PIN they
+choose**, and see everything from the huddle: the icebreaker (they answer
+from their phone and it streams onto the TV), shout-outs, yesterday's
+numbers and today's goals, announcements, the training exercise, and their
+zone + break time. Anyone who missed the huddle catches up from the archive.
 
-The Round of 32 is a **free tutorial**:
-- Players can pick R32 winners.
-- **Those picks don't count** toward leaderboard points.
-- The Round of 16 is the first round that counts.
+## The huddle, section by section
 
-R32 picks **do not** auto-fill the R16 — the admin seeds R16 manually after the R32 finishes.
+| Section | What it holds | Interactive? |
+|---|---|---|
+| 🧊 Icebreaker | The day's question | Employees answer from their phones; answers stream onto the TV live |
+| 👏 Shout-outs | Recognition for teammates | Employees send their own from their phones |
+| 📈 Numbers & goals | Yesterday's KPIs, today's goals, recap notes | — |
+| 📣 Announcements | Store ops (parking on busy days), careers (internships), customer promos | — |
+| 🎓 Training | Video / slides / PDF / Kahoot link or activity, plus small-group splits | — |
+| 🗺️ Zones & breaks | The zone chart; each employee's own row is highlighted on their phone | — |
+
+## Routes
+
+```
+/          employee sign-in (first-time claim: employee ID + choose a PIN)
+/today     today's huddle (interactive) + recent archive
+/huddle/x  read-only past huddle
+/display   break-room TV view — follows the manager's live-section control
+/qr        "scan to sign in" QR page
+/admin     manager dashboard: huddles, roster, PIN resets, activity
+```
 
 ## Files
+
 ```
 convex/
-  schema.ts          contestants, picks, results, settings (per-round locks)
-  lib/bracket.ts     bracket tree + scoring constants (shared with frontend)
-  access.ts          setup / join / getSettings / migrate
-  picks.ts           savePicks (round-aware lock check) / getPicks / getR32AndR16Teams
-  admin.ts           seedTeams / setResult (no R32 auto-advance) / setLock / updateCodes
-  leaderboard.ts     scoring (skips R32) + two leaderboards
+  schema.ts          employees, huddles, icebreakerAnswers, admins, adminActivity
+  lib/huddle.ts      section ids/labels + section payload validators (shared with frontend)
+  access.ts          employee auth: claim / signIn / changePin / requestPinReset
+  admin.ts           manager auth + roster + employee PIN resets + activity feed
+  huddles.ts         huddle CRUD, publish, live-section control, icebreaker, shout-outs
 app/
-  page.tsx           join screen
-  bracket/page.tsx   -> components/BracketForm.tsx
-  leaderboard/page.tsx
-  admin/page.tsx     code-gated admin panel (R32 + R16 + lock controls)
+  page.tsx           employee sign-in
+  today/page.tsx     employee home
+  huddle/[id]/       archive detail
+  display/page.tsx   TV view
+  admin/page.tsx     manager dashboard (+ HuddleEditor.tsx, Roster.tsx)
 components/
-  BracketForm.tsx    player bracket form (R32 tutorial + R16/F real)
+  HuddleSections.tsx the six sections, shared by phone + archive views
+  QRCode.tsx         sign-in QR
   ui/                shadcn/ui components
 ```
 
 ## Setup
+
 ```bash
 bun install
 bunx convex dev            # creates the deployment, generates convex/_generated
@@ -41,55 +62,44 @@ bunx convex dev            # creates the deployment, generates convex/_generated
 bun run dev
 ```
 
-Initialize once (Convex dashboard > Functions):
-```
-access:setup  { accessCode: "WORLDCUP" }
-```
-This creates empty result rows for all 31 slots (16 R32 + 8 R16 + 4 QF + 2 SF + 1 F) and sets the default R16 auto-lock to **2026-07-04 17:00 UTC (1:00 PM ET)**. It is first-run only — once settings exist it rejects, and the access code rotates through the admin-gated `admin:updateCodes` / `admin:rotateAccessCode`.
+Seed manager accounts once (pass real credentials at run time; never commit
+them):
 
-If migrating from the old single-`locked` schema:
-```
-access:migrate  {}
+```bash
+bunx convex run admin:setupAdmins \
+  '{"admins":[{"username":"<manager>","displayName":"<Name>","password":"<password>"}]}'
 ```
 
-## Run of show (timing matters)
+## Daily flow
 
-| When | What |
-|---|---|
-| Now → June 28 | Players join via `/` and start filling R32 (tutorial). |
-| **June 28** | Admin seeds the 16 R32 matchups (32 teams) via `/admin`. |
-| June 28 – July 2 | R32 plays out in real tournament. Players can keep editing their tutorial R32 picks. |
-| **Night of July 3** | Admin seeds the 8 R16 matchups via `/admin` (using the actual R32 winners). |
-| Morning of July 4 | Players finalize their R16 picks. |
-| **July 4, 1:00 PM ET** | R16 picks auto-lock. (Default — admin can adjust in `/admin` lock controls.) |
-| July 4 – July 7 | R16 plays out. Admin records each result in `/admin`; winners auto-advance. |
-| July 11+ | QF / SF / Final continue as before. |
+1. **The night before (or a week ahead)** — a manager creates the huddle in
+   `/admin`: icebreaker question, KPIs and goals, announcements, training,
+   zone chart. It stays a **draft** (invisible to employees) until published.
+2. **Morning** — publish the huddle, put `/display` on the break-room TV.
+   The agenda slide shows a sign-in QR; the manager steps through sections
+   with the live-control buttons and the TV follows in real time.
+3. **During the huddle** — employees answer the icebreaker from their phones
+   (answers appear on the TV as they land) and send shout-outs.
+4. **All day** — the huddle stays on `/today` for anyone who forgot a detail
+   or missed the meeting; each employee's zone/break row is highlighted.
 
-## Scoring
+## Auth model
 
-Advancement points (both modes): R16 = 1, QF = 2, SF = 4, Champion = 8.
-- **Simple:** advancement points only. Tiebreaker = closeness of predicted final score.
-- **Advanced:** advancement points + 1 (correct FT/PK) + 2 (exact scoreline, incl. PK score).
-  Tiebreakers: exact-score count, then method-correct count.
+- **Employees**: a manager adds them to the roster (employee ID + name).
+  First sign-in claims the ID with a self-chosen 4-digit PIN
+  (PBKDF2-hashed). Forgot PIN → employee requests a reset, manager issues a
+  one-time temp PIN (forced change on next sign-in).
+- **Managers**: username + password, seeded via `admin:setupAdmins`.
+- Sessions are the document id in `localStorage` (bearer-style). Security is
+  intentionally light — right-sized for one store's break room, not for
+  sensitive data. Published huddle content is readable by anyone with the
+  deployment URL, so keep genuinely confidential numbers out of huddles.
 
-R32 is excluded from scoring by design (`ROUND_POINTS.R32 = 0` and `leaderboard.ts` skips the round).
+## Notes / roadmap
 
-Tune any of these in `convex/lib/bracket.ts`.
-
-## Lock model
-
-- **R32:** No default auto-lock. Admin can set an auto-lock time or toggle the manual switch.
-- **R16:** Auto-locks at the configured timestamp (default July 4, 1:00 PM ET). Admin can adjust or override.
-
-A round is **locked** when either:
-1. Its manual switch is on, OR
-2. Its auto-lock timestamp is set and the current time has reached it.
-
-Lock checks happen server-side in `convex/picks.ts`. Submissions targeting a locked round are rejected in their entirety (all-or-nothing).
-
-## Notes / things you may want to add
-
-- Identity is name + shared code (no per-user auth). Fine for an office contest.
-- `contestantId` is in `localStorage`, so a person edits from the same device.
-- 3rd-place match exists in real tournament but isn't tracked here.
-- The tournament lock check uses the Convex server's clock (UTC). Document the ET → UTC mapping when adjusting timestamps.
+- Dark mode ships (follows the device, toggle to override).
+- Multi-store support (per-store namespacing) is the obvious next step if
+  this outgrows one location.
+- A native app wrapper is unnecessary to start: the web app is
+  phone-friendly and QR-launched. If you later want push notifications or
+  home-screen install, a PWA manifest is the cheapest path.

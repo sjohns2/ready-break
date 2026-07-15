@@ -6,7 +6,7 @@ schema + functions and the data.
 
 ## Environment variables
 
-The frontend needs the public Convex URLs at build time. Set these in your
+The frontend needs the public Convex URL at build time. Set these in your
 Vercel project's **Environment Variables** (or a local `.env.local` for
 development) — do **not** commit real deployment URLs:
 
@@ -28,29 +28,32 @@ targets production.
   `convex/` changed. No `CONVEX_DEPLOY_KEY` is needed when running locally as
   a logged-in Convex user.
 
+> ⚠️ **Migrating from the bracket app**: this codebase replaced the World Cup
+> bracket game and the Convex schema is not compatible with bracket-era data
+> (contestants/picks/results tables are gone). Deploy to a **fresh Convex
+> deployment**, or export anything you want to keep
+> (`bunx convex export --path backup.zip`) and clear the old tables first.
+
+## First-run setup (production)
+
+Seed manager accounts (note `--prod`). Pass real credentials at run time;
+never commit them:
+
+```
+bunx convex run admin:setupAdmins --prod \
+  '{"admins":[{"username":"<manager>","displayName":"<Name>","password":"<password>"}]}'
+```
+
+Then from `/admin`: add the employee roster (paste "ID, First, Last" lines),
+create the first huddle, publish it, and put `/display` on the TV.
+
 ## Data operations
 
 - Copy dev → prod:
   `bunx convex export --path backup.zip`, then
   `bunx convex import --prod --replace-all backup.zip`.
-  Imports preserve `_id`s, so player/admin localStorage sessions survive.
+  Imports preserve `_id`s, so employee/manager localStorage sessions survive.
 - Ad-hoc inspection: `bunx convex data <table> --prod`.
-
-## Bulk result entry
-
-After a round finishes, `convex/ops.ts` carries a one-shot internal mutation
-with the official results (e.g. `applyR16Results` — Round of 16, which
-auto-fills the quarterfinal matchups). Deploy the backend, then run it:
-
-```
-bunx convex deploy
-bunx convex run ops:applyR16Results --prod
-```
-
-It is safe to run at any time: matches already recorded via `/admin` are
-skipped, as is any slot whose seeded team names don't contain the expected
-winner (each skip is explained in the returned report). Recorded winners
-auto-advance into the next round exactly as manual `/admin` entry would.
 
 ## Rollback
 
@@ -58,23 +61,11 @@ Point the frontend back at a previous deployment by updating the
 `NEXT_PUBLIC_CONVEX_URL` / `NEXT_PUBLIC_CONVEX_SITE_URL` environment variables
 and redeploying.
 
-## Access code + admins
-
-- **Access code**: a shared secret players type (or scan via QR) to join at
-  `/join?code=<YOUR_ACCESS_CODE>`. Set it via `access:setup` /
-  `access:setAccessCode`; keep it out of source control and rotate it if it
-  leaks.
-- **Admins** are seeded with `access:setupAdmins` (note `--prod`). Pass real
-  usernames/passwords at run time; never commit them:
-
-```
-bunx convex run access:setupAdmins --prod \
-  '{"admins":[{"username":"<admin>","displayName":"<Name>","password":"<password>"}]}'
-```
-
 ## Notes
 
-- Security is intentionally light (shared code + name + PIN) — fine for a
-  trusted pool; anyone with the code can join, so share the URL accordingly.
-- Light and dark themes (follows the device by default; floating toggle to
-  override). QR image generation and real flag assets are future polish.
+- Security is intentionally light (employee ID + PIN, bearer sessions) —
+  right-sized for a single store's break-room app. Published huddles are
+  readable by anyone with the deployment URL; keep genuinely confidential
+  figures out of huddle content.
+- Managers: rotate passwords via the dashboard (`admin.resetAdminPassword`);
+  employee PIN resets are built into the Roster tab.
