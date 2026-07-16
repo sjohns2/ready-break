@@ -1,6 +1,7 @@
 // Huddle lifecycle: managers draft huddles (days in advance), publish them,
 // and drive the break-room TV by setting liveSection. Employees read
-// published huddles, answer the icebreaker, and send shout-outs.
+// published huddles and answer the icebreaker. (Shout-outs live in
+// convex/shoutouts.ts; trivia in convex/trivia.ts.)
 
 import { mutation, query } from "./_generated/server";
 import { ConvexError, v } from "convex/values";
@@ -8,7 +9,6 @@ import { assertAdmin, appendActivity } from "./lib/admin";
 import {
   HUDDLE_DATE_RE,
   sectionIdValidator,
-  recognitionValidator,
   numbersValidator,
   announcementValidator,
   trainingValidator,
@@ -16,7 +16,6 @@ import {
 } from "./lib/huddle";
 
 const MAX_ANSWER_LEN = 280;
-const MAX_SHOUTOUT_LEN = 280;
 
 // =====================================================================
 // Manager: lifecycle
@@ -40,7 +39,6 @@ export const create = mutation({
       date,
       status: "draft",
       icebreakerQuestion: icebreakerQuestion?.trim() || undefined,
-      recognitions: [],
       numbers: { kpis: [] },
       announcements: [],
       assignments: [],
@@ -61,7 +59,6 @@ export const update = mutation({
     huddleId: v.id("huddles"),
     patch: v.object({
       icebreakerQuestion: v.optional(v.string()),
-      recognitions: v.optional(v.array(recognitionValidator)),
       numbers: v.optional(numbersValidator),
       announcements: v.optional(v.array(announcementValidator)),
       training: v.optional(v.union(trainingValidator, v.null())),
@@ -254,35 +251,3 @@ export const listIcebreakerAnswers = query({
   },
 });
 
-/**
- * Peer shout-out from an employee's phone: appended to the huddle's
- * recognitions with `from` set to the sender's first name. Managers curate
- * the list from the dashboard (huddles.update replaces the array).
- */
-export const addRecognition = mutation({
-  args: {
-    employeeId: v.id("employees"),
-    huddleId: v.id("huddles"),
-    to: v.string(),
-    message: v.string(),
-  },
-  handler: async (ctx, { employeeId, huddleId, to, message }) => {
-    const e = await ctx.db.get(employeeId);
-    if (!e || !e.active) throw new ConvexError("Employee not found.");
-    const h = await ctx.db.get(huddleId);
-    if (!h || h.status !== "published") throw new ConvexError("Huddle not found.");
-    const toTrim = to.trim();
-    const msg = message.trim();
-    if (!toTrim || !msg) throw new ConvexError("Who are you shouting out, and for what?");
-    if (msg.length > MAX_SHOUTOUT_LEN) {
-      throw new ConvexError(`Keep it under ${MAX_SHOUTOUT_LEN} characters.`);
-    }
-    await ctx.db.patch(huddleId, {
-      recognitions: [
-        ...h.recognitions,
-        { to: toTrim, from: e.firstName, message: msg },
-      ],
-    });
-    return "ok";
-  },
-});

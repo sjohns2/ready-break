@@ -1,37 +1,22 @@
 "use client";
 
-// Employee sign-in. Two tabs: returning sign-in (default — most scans are
-// repeat visitors) and first-time claim (choose your PIN). The verbatim
-// ALREADY_CLAIMED / NOT_CLAIMED error tokens flip between tabs so nobody
-// dead-ends on the wrong one. A manager-issued temp PIN (mustChangePin)
-// forces a new PIN before the session persists — same contract the bracket
-// era used for recover.
+// Sign-in, Board style: wordmark on the scene, one paper piece with two
+// chip-tabs (returning sign-in / first-time claim). The verbatim
+// ALREADY_CLAIMED / NOT_CLAIMED tokens flip between tabs; a manager-issued
+// temp PIN (mustChangePin) forces a new PIN before the session persists.
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useMutation, useQuery } from "convex/react";
 import { toast } from "sonner";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { api } from "../convex/_generated/api";
-import { errorMessage } from "@/lib/errors";
 import type { Id } from "../convex/_generated/dataModel";
+import { BoardButton, SectionLabel, TextField } from "@/components/board/core";
+import { PaperCard } from "@/components/board/pieces";
+import { AppScene, Wordmark } from "@/components/board/scene";
+import { errorMessage } from "@/lib/errors";
 
 type Mode = "signin" | "claim";
-
-function Brand() {
-  return (
-    <div className="mb-5 text-center">
-      <div className="font-display text-3xl font-bold text-primary">🏈 Ready? Break!</div>
-      <p className="mt-1 text-sm font-semibold text-muted-foreground">
-        Your daily team huddle, on your phone
-      </p>
-    </div>
-  );
-}
 
 export default function SignInPage() {
   const router = useRouter();
@@ -48,10 +33,7 @@ export default function SignInPage() {
     setStoredId((localStorage.getItem("employeeId") as Id<"employees"> | null) ?? null);
     setHydrated(true);
   }, []);
-  const existing = useQuery(
-    api.access.getEmployee,
-    storedId ? { employeeId: storedId } : "skip",
-  );
+  const existing = useQuery(api.access.getEmployee, storedId ? { employeeId: storedId } : "skip");
   useEffect(() => {
     if (existing && existing.active) router.replace("/today");
     if (storedId && existing === null) localStorage.removeItem("employeeId");
@@ -68,26 +50,7 @@ export default function SignInPage() {
   const [newPin2, setNewPin2] = useState("");
   const [busy, setBusy] = useState(false);
 
-  const pinInput = (
-    id: string,
-    value: string,
-    onChange: (v: string) => void,
-    label: string,
-  ) => (
-    <div>
-      <Label htmlFor={id}>{label}</Label>
-      <Input
-        id={id}
-        value={value}
-        type="password"
-        inputMode="numeric"
-        pattern="\d{4}"
-        maxLength={4}
-        onChange={(e) => onChange(e.target.value.replace(/\D/g, "").slice(0, 4))}
-        required
-      />
-    </div>
-  );
+  const digits = (v: string) => v.replace(/\D/g, "").slice(0, 4);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -104,7 +67,7 @@ export default function SignInPage() {
       if (mode === "claim") {
         const r = await claim({ employeeCode, pin });
         localStorage.setItem("employeeId", r.employeeId);
-        toast.success(`Welcome, ${r.firstName}! 🎉`);
+        toast.success(`Welcome to the Board, ${r.firstName}! 🎉`);
         router.push("/today");
       } else {
         const r = await signIn({ employeeCode, pin });
@@ -141,7 +104,7 @@ export default function SignInPage() {
     }
     try {
       await requestPinReset({ employeeCode });
-      toast.success("Request sent — a manager will give you a temp PIN.");
+      toast.success("Request sent — a manager will hand you a temp PIN.");
       setForgotOpen(false);
     } catch (err: unknown) {
       toast.error(errorMessage(err, "Something went wrong."));
@@ -169,133 +132,122 @@ export default function SignInPage() {
     }
   }
 
-  if (!hydrated || (storedId && existing === undefined)) {
-    return (
-      <main className="mx-auto flex min-h-screen max-w-md items-center justify-center px-4">
-        <p className="text-sm text-muted-foreground">Loading…</p>
+  const tab = (id: Mode, label: string) => (
+    <span
+      onClick={() => { setMode(id); setForgotOpen(false); }}
+      style={{
+        font: "var(--text-badge)", fontFamily: "var(--font-display)", textTransform: "uppercase", cursor: "pointer",
+        padding: "5px 12px", borderRadius: "var(--radius-pill)",
+        background: mode === id ? "var(--paper)" : "rgba(255,255,255,0.1)",
+        color: mode === id ? "var(--ink-on-paper)" : "var(--text-on-scene)",
+        border: mode === id ? "var(--border-chip)" : "1.5px solid rgba(255,255,255,0.3)",
+      }}
+    >
+      {label}
+    </span>
+  );
+
+  const field = (id: string, label: string, node: React.ReactNode) => (
+    <div>
+      <label htmlFor={id} style={{ display: "block", font: "var(--text-badge)", textTransform: "uppercase", letterSpacing: "0.06em", color: "var(--text-muted)", marginBottom: 5 }}>
+        {label}
+      </label>
+      {node}
+    </div>
+  );
+
+  const shell = (children: React.ReactNode) => (
+    <AppScene>
+      <main style={{ maxWidth: 390, margin: "0 auto", minHeight: "100vh", padding: "0 18px", display: "flex", flexDirection: "column", justifyContent: "center" }}>
+        <div style={{ display: "flex", justifyContent: "center", marginBottom: 6 }}>
+          <Wordmark />
+        </div>
+        <div style={{ textAlign: "center", font: "var(--text-sub)", color: "var(--text-section)", marginBottom: 18 }}>
+          your daily huddle, on your phone
+        </div>
+        {children}
       </main>
+    </AppScene>
+  );
+
+  if (!hydrated || (storedId && existing === undefined)) {
+    return shell(
+      <PaperCard style={{ textAlign: "center" }}>
+        <span style={{ font: "var(--text-sub)", color: "var(--text-muted)" }}>Loading…</span>
+      </PaperCard>,
     );
   }
 
   if (pendingChange) {
-    return (
-      <main className="mx-auto flex min-h-screen max-w-md flex-col justify-center px-4 py-6">
-        <Brand />
-        <Card className="rounded-3xl">
-          <CardHeader>
-            <CardTitle className="text-xl">Set your new PIN 🔐</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <p className="mb-3 text-sm text-muted-foreground">
-              Your temp PIN worked. Pick a new 4-digit PIN to finish signing in.
-            </p>
-            <form className="space-y-3" onSubmit={handleChangePin}>
-              {pinInput("newPin", newPin, setNewPin, "New 4-digit PIN")}
-              {pinInput("newPin2", newPin2, setNewPin2, "Confirm new PIN")}
-              <Button type="submit" size="lg" className="w-full rounded-2xl font-display font-semibold shadow-md shadow-primary/25">
-                Save PIN &amp; sign in ✅
-              </Button>
-            </form>
-          </CardContent>
-        </Card>
-      </main>
+    return shell(
+      <PaperCard>
+        <SectionLabel on="question" style={{ fontSize: 11 }}>NEW PIN TIME 🔐</SectionLabel>
+        <div style={{ font: "var(--text-question)", fontSize: 19, marginTop: 8 }}>
+          Temp PIN worked. Pick your real one.
+        </div>
+        <form style={{ display: "flex", flexDirection: "column", gap: 10, marginTop: 12 }} onSubmit={handleChangePin}>
+          {field("newPin", "New 4-digit PIN",
+            <TextField id="newPin" type="password" inputMode="numeric" maxLength={4} value={newPin} onChange={(v) => setNewPin(digits(v))} required />)}
+          {field("newPin2", "Confirm it",
+            <TextField id="newPin2" type="password" inputMode="numeric" maxLength={4} value={newPin2} onChange={(v) => setNewPin2(digits(v))} required />)}
+          <BoardButton type="submit">SAVE &amp; GO</BoardButton>
+        </form>
+      </PaperCard>,
     );
   }
 
-  return (
-    <main className="mx-auto flex min-h-screen max-w-md flex-col justify-center px-4 py-6">
-      <Brand />
-      <Tabs
-        value={mode}
-        onValueChange={(v) => {
-          setMode(v as Mode);
-          setForgotOpen(false);
-        }}
-      >
-        <TabsList className="grid w-full grid-cols-2">
-          <TabsTrigger value="signin">Sign in 👋</TabsTrigger>
-          <TabsTrigger value="claim">First time here ✨</TabsTrigger>
-        </TabsList>
-      </Tabs>
-      <Card className="mt-3 rounded-3xl">
-        <CardHeader>
-          <CardTitle className="text-xl">
-            {mode === "claim"
-              ? "Set up your ID ✨"
-              : forgotOpen
-                ? "Request a PIN reset 🆘"
-                : "Welcome back 👋"}
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          {mode === "signin" && forgotOpen ? (
-            <form className="space-y-3" onSubmit={handleForgot}>
-              <p className="text-sm text-muted-foreground">
-                Enter your employee ID and we&apos;ll flag it for a manager.
-                They&apos;ll hand you a temp PIN to sign back in.
-              </p>
-              <div>
-                <Label htmlFor="code">Employee ID</Label>
-                <Input
-                  id="code"
-                  value={employeeCode}
-                  autoCapitalize="characters"
-                  onChange={(e) => setEmployeeCode(e.target.value)}
-                  required
-                />
+  return shell(
+    <>
+      <div style={{ display: "flex", gap: 6, justifyContent: "center", marginBottom: 12 }}>
+        {tab("signin", "Sign in 👋")}
+        {tab("claim", "First time here ✨")}
+      </div>
+      <PaperCard>
+        {mode === "signin" && forgotOpen ? (
+          <>
+            <SectionLabel on="question" style={{ fontSize: 11 }}>PIN RESCUE 🆘</SectionLabel>
+            <form style={{ display: "flex", flexDirection: "column", gap: 10, marginTop: 10 }} onSubmit={handleForgot}>
+              <div style={{ font: "var(--text-sub)", color: "var(--text-muted)" }}>
+                Enter your employee ID and we&apos;ll flag it for a manager. They&apos;ll hand you a temp PIN.
               </div>
-              <Button type="submit" size="lg" className="w-full rounded-2xl font-display font-semibold shadow-md shadow-primary/25">
-                Request PIN reset 📨
-              </Button>
-              <button
-                type="button"
-                className="block w-full text-center text-xs font-semibold text-muted-foreground underline"
-                onClick={() => setForgotOpen(false)}
-              >
-                Back — I remember my PIN.
-              </button>
+              {field("code", "Employee ID",
+                <TextField id="code" autoCapitalize="characters" value={employeeCode} onChange={setEmployeeCode} required />)}
+              <BoardButton type="submit">SEND</BoardButton>
+              <span onClick={() => setForgotOpen(false)} style={{ font: "var(--text-sub)", color: "var(--text-muted)", textDecoration: "underline", cursor: "pointer", textAlign: "center" }}>
+                back — I remember it now
+              </span>
             </form>
-          ) : (
-            <form className="space-y-3" onSubmit={handleSubmit}>
-              {mode === "claim" && (
-                <p className="text-sm text-muted-foreground">
-                  Use the employee ID your manager added to the roster, then
-                  choose a 4-digit PIN you&apos;ll sign in with.
-                </p>
-              )}
-              <div>
-                <Label htmlFor="employeeCode">Employee ID</Label>
-                <Input
-                  id="employeeCode"
-                  value={employeeCode}
-                  autoCapitalize="characters"
-                  onChange={(e) => setEmployeeCode(e.target.value)}
-                  required
-                />
+          </>
+        ) : (
+          <>
+            <SectionLabel on="question" style={{ fontSize: 11 }}>
+              {mode === "claim" ? "SET UP YOUR ID ✨" : "WELCOME BACK 👋"}
+            </SectionLabel>
+            {mode === "claim" && (
+              <div style={{ font: "var(--text-sub)", color: "var(--text-muted)", marginTop: 6 }}>
+                Use the employee ID your manager put on the roster, then choose a 4-digit PIN.
               </div>
-              {pinInput("pin", pin, setPin, mode === "claim" ? "Choose a 4-digit PIN" : "4-digit PIN")}
-              {mode === "claim" && pinInput("confirmPin", confirmPin, setConfirmPin, "Confirm PIN")}
-              <Button
-                type="submit"
-                size="lg"
-                disabled={busy}
-                className="w-full rounded-2xl font-display font-semibold shadow-md shadow-primary/25"
-              >
-                {mode === "claim" ? "Set up & sign in 🚀" : "Sign in"}
-              </Button>
+            )}
+            <form style={{ display: "flex", flexDirection: "column", gap: 10, marginTop: 12 }} onSubmit={handleSubmit}>
+              {field("employeeCode", "Employee ID",
+                <TextField id="employeeCode" autoCapitalize="characters" value={employeeCode} onChange={setEmployeeCode} required />)}
+              {field("pin", mode === "claim" ? "Choose a 4-digit PIN" : "4-digit PIN",
+                <TextField id="pin" type="password" inputMode="numeric" maxLength={4} value={pin} onChange={(v) => setPin(digits(v))} required />)}
+              {mode === "claim" &&
+                field("confirmPin", "Confirm PIN",
+                  <TextField id="confirmPin" type="password" inputMode="numeric" maxLength={4} value={confirmPin} onChange={(v) => setConfirmPin(digits(v))} required />)}
+              <BoardButton type="submit" disabled={busy}>
+                {mode === "claim" ? "SET UP & GO 🚀" : "GO"}
+              </BoardButton>
               {mode === "signin" && (
-                <button
-                  type="button"
-                  className="block w-full text-center text-xs font-semibold text-muted-foreground underline"
-                  onClick={() => setForgotOpen(true)}
-                >
-                  Forgot your PIN?
-                </button>
+                <span onClick={() => setForgotOpen(true)} style={{ font: "var(--text-sub)", color: "var(--text-muted)", textDecoration: "underline", cursor: "pointer", textAlign: "center" }}>
+                  forgot your PIN?
+                </span>
               )}
             </form>
-          )}
-        </CardContent>
-      </Card>
-    </main>
+          </>
+        )}
+      </PaperCard>
+    </>,
   );
 }

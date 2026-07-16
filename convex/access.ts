@@ -107,6 +107,16 @@ export const changePin = mutation({
   },
 });
 
+// Crew size for the icebreaker TileDots ("11/14 answered"): active roster
+// entries that have actually signed up.
+export const teamSize = query({
+  args: {},
+  handler: async (ctx) => {
+    const all = await ctx.db.query("employees").collect();
+    return all.filter((e) => e.active && e.pinHash).length;
+  },
+});
+
 // Session hydration for the employee pages. Never returns the pinHash.
 export const getEmployee = query({
   args: { employeeId: v.optional(v.id("employees")) },

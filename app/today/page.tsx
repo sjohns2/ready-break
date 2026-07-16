@@ -1,27 +1,34 @@
 "use client";
 
-// The employee home: today's huddle (fully interactive) plus the recent
-// archive for anyone who missed a day. "Today" is the phone's local date —
-// the store's timezone, not the server's.
+// The Board — employee feed (per ui_kits/break-room/index.html):
+// header + day pill, theme switcher, question card first, STUFF WORTH
+// KNOWING, HUMANS BEING GREAT, the trivia slab when a game is live, and the
+// archive for anyone who missed a day.
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useQuery } from "convex/react";
+import { useMutation, useQuery } from "convex/react";
+import { toast } from "sonner";
 import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
-import { HuddleSections } from "@/components/HuddleSections";
-import { localDateString, SECTION_EMOJI } from "../../convex/lib/huddle";
+import { Badge, BoardButton, BoardModal, SectionLabel, TextField } from "@/components/board/core";
+import { PaperCard, Slab, SlabChip } from "@/components/board/pieces";
+import { AppScene, ThemeSwitcher, Wordmark } from "@/components/board/scene";
+import {
+  AnnouncementsSection,
+  AssignmentsSection,
+  NumbersSection,
+  QuestionCard,
+  TrainingSection,
+  weekdayOf,
+} from "@/components/HuddleBoard";
+import { errorMessage } from "@/lib/errors";
+import { localDateString } from "../../convex/lib/huddle";
 
-function formatDate(date: string): string {
+function prettyDate(date: string): string {
   const [y, m, d] = date.split("-").map(Number);
-  return new Date(y, m - 1, d).toLocaleDateString("en-US", {
-    weekday: "long",
-    month: "long",
-    day: "numeric",
-  });
+  return new Date(y, m - 1, d).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" });
 }
 
 export default function TodayPage() {
@@ -38,17 +45,18 @@ export default function TodayPage() {
     setToday(localDateString(new Date()));
   }, [router]);
 
-  const employee = useQuery(
-    api.access.getEmployee,
-    employeeId ? { employeeId } : "skip",
-  );
+  const employee = useQuery(api.access.getEmployee, employeeId ? { employeeId } : "skip");
   const huddle = useQuery(api.huddles.getForDate, today ? { date: today } : "skip");
-  const archive = useQuery(
-    api.huddles.listPublished,
-    today ? { until: today } : "skip",
-  );
+  const archive = useQuery(api.huddles.listPublished, today ? { until: today } : "skip");
+  const shoutouts = useQuery(api.shoutouts.listApproved, { limit: 3 }) ?? [];
+  const trivia = useQuery(api.trivia.live);
+  const clap = useMutation(api.shoutouts.clap);
+  const submitShoutout = useMutation(api.shoutouts.submit);
 
-  // Stale/removed session → back to sign-in.
+  const [composerOpen, setComposerOpen] = useState(false);
+  const [soTo, setSoTo] = useState("");
+  const [soMsg, setSoMsg] = useState("");
+
   useEffect(() => {
     if (employeeId && employee === null) {
       localStorage.removeItem("employeeId");
@@ -58,79 +66,178 @@ export default function TodayPage() {
 
   if (!employeeId || !today || employee === undefined) {
     return (
-      <main className="mx-auto flex min-h-screen max-w-md items-center justify-center px-4">
-        <p className="text-sm text-muted-foreground">Loading…</p>
-      </main>
+      <AppScene>
+        <main style={{ maxWidth: 390, margin: "0 auto", minHeight: "100vh", display: "grid", placeItems: "center" }}>
+          <span style={{ font: "var(--text-sub)", color: "var(--text-on-scene)" }}>Loading the Board…</span>
+        </main>
+      </AppScene>
     );
   }
   if (!employee) return null;
 
   const pastHuddles = (archive ?? []).filter((h) => h.date !== today);
 
+  async function sendShoutout() {
+    if (!soTo.trim() || !soMsg.trim() || !today) return;
+    try {
+      await submitShoutout({ employeeId: employee!._id, to: soTo, message: soMsg, date: today });
+      toast.success("Sent! A manager gives it the nod before it hits the Board 👍");
+      setComposerOpen(false);
+      setSoTo("");
+      setSoMsg("");
+    } catch (err: unknown) {
+      toast.error(errorMessage(err, "Couldn't send it."));
+    }
+  }
+
   return (
-    <main className="mx-auto max-w-md px-4 py-6 pb-24">
-      <header className="mb-4 flex items-start justify-between">
-        <div>
-          <div className="font-display text-2xl font-bold text-primary">🏈 Ready? Break!</div>
-          <p className="text-sm font-semibold text-muted-foreground">
-            Hey {employee.firstName} — {formatDate(today)}
-          </p>
+    <AppScene>
+      <main style={{ maxWidth: 390, margin: "0 auto", minHeight: "100vh", padding: "14px 18px 32px" }}>
+        {/* Header */}
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+          <Wordmark />
+          <Badge variant="pill">{weekdayOf(today).slice(0, 3)} · {employee.firstName.toUpperCase()}</Badge>
         </div>
-        <Button
-          variant="ghost"
-          size="sm"
-          className="rounded-2xl text-xs"
-          onClick={() => {
-            localStorage.removeItem("employeeId");
-            router.replace("/");
-          }}
-        >
-          Sign out
-        </Button>
-      </header>
 
-      {huddle === undefined ? (
-        <p className="text-sm text-muted-foreground">Loading today&apos;s huddle…</p>
-      ) : huddle ? (
-        <HuddleSections huddle={huddle} employee={employee} />
-      ) : (
-        <Card className="rounded-3xl">
-          <CardContent className="py-8 text-center">
-            <p className="text-3xl">🕗</p>
-            <p className="mt-2 font-display font-semibold">No huddle posted for today yet.</p>
-            <p className="mt-1 text-sm text-muted-foreground">
-              Check back after the morning meeting — or catch up on a past huddle below.
-            </p>
-          </CardContent>
-        </Card>
-      )}
+        {/* Theme switcher */}
+        <ThemeSwitcher style={{ marginTop: 12 }} />
 
-      {pastHuddles.length > 0 && (
-        <section className="mt-8">
-          <h2 className="mb-2 font-display text-lg font-semibold">Missed a day? 📚</h2>
-          <ul className="space-y-2">
-            {pastHuddles.map((h) => (
-              <li key={h.huddleId}>
-                <Link
-                  href={`/huddle/${h.huddleId}`}
-                  className="block rounded-2xl border border-border bg-card p-3 shadow-[var(--shadow-card)] transition-colors hover:bg-accent"
-                >
-                  <span className="font-display text-sm font-semibold">{formatDate(h.date)}</span>
-                  <span className="mt-0.5 block text-xs text-muted-foreground">
-                    {[
-                      h.icebreakerQuestion ? `${SECTION_EMOJI.icebreaker} icebreaker` : null,
-                      h.announcementCount > 0 ? `${SECTION_EMOJI.announcements} ${h.announcementCount} announcement${h.announcementCount > 1 ? "s" : ""}` : null,
-                      h.trainingTitle ? `${SECTION_EMOJI.training} ${h.trainingTitle}` : null,
-                    ]
-                      .filter(Boolean)
-                      .join(" · ") || "Huddle notes"}
-                  </span>
+        {huddle === undefined ? (
+          <PaperCard style={{ marginTop: 16 }}>
+            <span style={{ font: "var(--text-sub)", color: "var(--text-muted)" }}>Loading…</span>
+          </PaperCard>
+        ) : huddle ? (
+          <>
+            <div style={{ marginTop: 16 }}>
+              <QuestionCard huddle={huddle} employee={employee} live />
+            </div>
+            <AnnouncementsSection huddle={huddle} postedBy="your manager" />
+          </>
+        ) : (
+          <PaperCard style={{ marginTop: 16, textAlign: "center" }}>
+            <div style={{ fontSize: 30 }}>🕗</div>
+            <div style={{ font: "var(--text-title)", marginTop: 6 }}>No huddle on the Board yet.</div>
+            <div style={{ font: "var(--text-sub)", color: "var(--text-muted)", marginTop: 3 }}>
+              Check back after the morning meeting — or catch up on a past one below.
+            </div>
+          </PaperCard>
+        )}
+
+        {/* Shout-outs */}
+        <SectionLabel style={{ margin: "18px 0 9px" }}>HUMANS BEING GREAT</SectionLabel>
+        <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+          {shoutouts.map((s) => {
+            const clapped = s.clappedBy.includes(employee._id);
+            return (
+              <Slab key={s.shoutoutId} variant="social">
+                <div style={{ font: "var(--text-quote)" }}>&ldquo;{s.message}&rdquo;</div>
+                <div style={{ display: "flex", gap: 8, marginTop: 8, alignItems: "center" }}>
+                  <SlabChip>{s.to.toUpperCase()}</SlabChip>
+                  <span style={{ font: "var(--text-sub)", opacity: 0.85 }}>from {s.from}</span>
+                  <SlabChip
+                    inverted
+                    style={{ marginLeft: "auto", cursor: clapped ? "default" : "pointer", opacity: clapped ? 0.8 : 1 }}
+                    onClick={
+                      clapped
+                        ? undefined
+                        : () => void clap({ employeeId: employee._id, shoutoutId: s.shoutoutId }).catch(() => {})
+                    }
+                  >
+                    👏 {s.claps}
+                  </SlabChip>
+                </div>
+              </Slab>
+            );
+          })}
+          {shoutouts.length === 0 && (
+            <PaperCard size="row">
+              <span style={{ font: "var(--text-sub)", color: "var(--text-muted)" }}>
+                Nothing here yet — know someone who crushed it?
+              </span>
+            </PaperCard>
+          )}
+          <BoardButton variant="paper" size="sm" onClick={() => setComposerOpen(true)} style={{ alignSelf: "flex-start" }}>
+            📣 GIVE A SHOUT-OUT
+          </BoardButton>
+        </div>
+
+        {/* Trivia slab — only when a game is live */}
+        {trivia && (
+          <Slab variant="feature" style={{ display: "flex", alignItems: "center", gap: 12, marginTop: 18 }}>
+            <div style={{ flex: 1 }}>
+              <div style={{ font: "var(--text-title)" }}>TRIVIA TIME 🧠</div>
+              <div style={{ font: "var(--text-sub)", color: "var(--slab-feature-sub)" }}>
+                Q{trivia.questionIndex + 1} of {trivia.questionCount} · live right now
+              </div>
+            </div>
+            <Link href="/trivia" style={{ textDecoration: "none" }}>
+              <BoardButton variant="feature" size="sm">PLAY</BoardButton>
+            </Link>
+          </Slab>
+        )}
+
+        {/* The rest of the huddle */}
+        {huddle && (
+          <>
+            <NumbersSection huddle={huddle} />
+            <TrainingSection huddle={huddle} />
+            <AssignmentsSection huddle={huddle} employee={employee} />
+          </>
+        )}
+
+        {/* Archive */}
+        {pastHuddles.length > 0 && (
+          <>
+            <SectionLabel style={{ margin: "18px 0 9px" }}>MISSED A DAY?</SectionLabel>
+            <div style={{ display: "flex", flexDirection: "column", gap: 9 }}>
+              {pastHuddles.map((h) => (
+                <Link key={h.huddleId} href={`/huddle/${h.huddleId}`} style={{ textDecoration: "none" }}>
+                  <PaperCard size="row" interactive>
+                    <div style={{ font: "var(--text-title)" }}>{prettyDate(h.date)}</div>
+                    <div style={{ font: "var(--text-sub)", color: "var(--text-muted)" }}>
+                      {[
+                        h.icebreakerQuestion ? "🧊 icebreaker" : null,
+                        h.announcementCount > 0 ? `📣 ${h.announcementCount} worth knowing` : null,
+                        h.trainingTitle ? `🎓 ${h.trainingTitle}` : null,
+                      ].filter(Boolean).join(" · ") || "huddle notes"}
+                    </div>
+                  </PaperCard>
                 </Link>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-    </main>
+              ))}
+            </div>
+          </>
+        )}
+
+        {/* Sign out */}
+        <div style={{ marginTop: 24, textAlign: "center" }}>
+          <span
+            onClick={() => {
+              localStorage.removeItem("employeeId");
+              router.replace("/");
+            }}
+            style={{ font: "var(--text-sub)", color: "var(--text-section)", textDecoration: "underline", cursor: "pointer" }}
+          >
+            sign out
+          </span>
+        </div>
+
+        {/* Shout-out composer */}
+        {composerOpen && (
+          <BoardModal kicker="SHOUT-OUT" title="Who's been great?" onClose={() => setComposerOpen(false)}>
+            <form
+              style={{ display: "flex", flexDirection: "column", gap: 9 }}
+              onSubmit={(e) => { e.preventDefault(); void sendShoutout(); }}
+            >
+              <TextField placeholder="Teammate's name" value={soTo} onChange={setSoTo} required />
+              <TextField placeholder="What did they do? (quoted verbatim)" value={soMsg} onChange={setSoMsg} maxLength={280} required />
+              <div style={{ font: "var(--text-sub)", color: "var(--text-muted)" }}>
+                A manager approves it before it hits the Board.
+              </div>
+              <BoardButton type="submit">SEND</BoardButton>
+            </form>
+          </BoardModal>
+        )}
+      </main>
+    </AppScene>
   );
 }

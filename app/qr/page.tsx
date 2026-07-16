@@ -1,26 +1,28 @@
 "use client";
 
-// Public "scan to sign in" page — leave it open on a screen by the time
-// clock, or screenshot it for the group chat.
+// "Scan to sign in" page, Board style — leave it open by the time clock or
+// screenshot it for the group chat.
 
-import { SignInQRCode } from "../../components/QRCode";
+import { SectionLabel } from "@/components/board/core";
+import { PaperCard } from "@/components/board/pieces";
+import { AppScene, Wordmark } from "@/components/board/scene";
+import { SignInQRCode } from "@/components/QRCode";
 
 export default function QRPage() {
   return (
-    <main className="mx-auto flex min-h-screen max-w-md flex-col items-center justify-center px-4 py-10 text-center">
-      <div className="font-display text-3xl font-bold text-primary">🏈 Ready? Break!</div>
-      <p className="mt-1 text-sm font-semibold text-muted-foreground">
-        Your daily team huddle, on your phone
-      </p>
-
-      <h1 className="mt-7 text-2xl font-semibold tracking-tight">Scan to sign in 📱</h1>
-      <p className="mt-1 text-sm font-semibold text-muted-foreground">
-        Point your camera here, then sign in with your employee ID + PIN.
-      </p>
-
-      <div className="mt-5">
-        <SignInQRCode />
-      </div>
-    </main>
+    <AppScene>
+      <main style={{ maxWidth: 390, margin: "0 auto", minHeight: "100vh", padding: "0 18px", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 14 }}>
+        <Wordmark />
+        <PaperCard style={{ textAlign: "center" }}>
+          <SectionLabel on="question" style={{ fontSize: 11 }}>SCAN TO JOIN THE HUDDLE</SectionLabel>
+          <div style={{ display: "flex", justifyContent: "center", marginTop: 12 }}>
+            <SignInQRCode size={220} />
+          </div>
+          <div style={{ font: "var(--text-sub)", color: "var(--text-muted)", marginTop: 12 }}>
+            Point your camera here, then sign in with your employee ID + PIN.
+          </div>
+        </PaperCard>
+      </main>
+    </AppScene>
   );
 }

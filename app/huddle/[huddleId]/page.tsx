@@ -1,24 +1,25 @@
 "use client";
 
-// Read-only archive view of a past (published) huddle. Interactive bits stay
-// off — you can't answer Tuesday's icebreaker on Friday.
+// Read-only archive view of a past (published) huddle, Board style.
+// Interactive bits stay off — you can't answer Tuesday's icebreaker on
+// Friday.
 
 import { use } from "react";
 import Link from "next/link";
 import { useQuery } from "convex/react";
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
-import { Button } from "@/components/ui/button";
-import { HuddleSections } from "@/components/HuddleSections";
-
-function formatDate(date: string): string {
-  const [y, m, d] = date.split("-").map(Number);
-  return new Date(y, m - 1, d).toLocaleDateString("en-US", {
-    weekday: "long",
-    month: "long",
-    day: "numeric",
-  });
-}
+import { Badge } from "@/components/board/core";
+import { PaperCard } from "@/components/board/pieces";
+import { AppScene, Wordmark } from "@/components/board/scene";
+import {
+  AnnouncementsSection,
+  AssignmentsSection,
+  NumbersSection,
+  QuestionCard,
+  TrainingSection,
+  weekdayOf,
+} from "@/components/HuddleBoard";
 
 export default function HuddleArchivePage({
   params,
@@ -29,25 +30,35 @@ export default function HuddleArchivePage({
   const huddle = useQuery(api.huddles.get, { huddleId: huddleId as Id<"huddles"> });
 
   return (
-    <main className="mx-auto max-w-md px-4 py-6 pb-24">
-      <header className="mb-4">
-        <Button asChild variant="ghost" size="sm" className="-ml-2 rounded-2xl text-xs">
-          <Link href="/today">← Back to today</Link>
-        </Button>
-        <div className="mt-1 font-display text-2xl font-bold text-primary">🏈 Ready? Break!</div>
-        {huddle && (
-          <p className="text-sm font-semibold text-muted-foreground">{formatDate(huddle.date)}</p>
+    <AppScene>
+      <main style={{ maxWidth: 390, margin: "0 auto", minHeight: "100vh", padding: "14px 18px 32px" }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+          <Wordmark />
+          {huddle && <Badge variant="pill">{weekdayOf(huddle.date).slice(0, 3)} {huddle.date.slice(5).replace("-", "/")}</Badge>}
+        </div>
+        <Link href="/today" style={{ textDecoration: "none" }}>
+          <div style={{ font: "var(--text-sub)", color: "var(--text-section)", margin: "10px 0", textDecoration: "underline" }}>
+            ← back to today
+          </div>
+        </Link>
+        {huddle === undefined ? (
+          <PaperCard><span style={{ font: "var(--text-sub)", color: "var(--text-muted)" }}>Loading…</span></PaperCard>
+        ) : huddle === null ? (
+          <PaperCard>
+            <span style={{ font: "var(--text-sub)", color: "var(--text-muted)" }}>
+              This huddle isn&apos;t on the Board.
+            </span>
+          </PaperCard>
+        ) : (
+          <>
+            <QuestionCard huddle={huddle} live={false} />
+            <AnnouncementsSection huddle={huddle} postedBy="your manager" />
+            <NumbersSection huddle={huddle} />
+            <TrainingSection huddle={huddle} />
+            <AssignmentsSection huddle={huddle} />
+          </>
         )}
-      </header>
-      {huddle === undefined ? (
-        <p className="text-sm text-muted-foreground">Loading…</p>
-      ) : huddle === null ? (
-        <p className="text-sm text-muted-foreground">
-          This huddle isn&apos;t available. <Link className="underline" href="/today">Back to today</Link>.
-        </p>
-      ) : (
-        <HuddleSections huddle={huddle} />
-      )}
-    </main>
+      </main>
+    </AppScene>
   );
 }

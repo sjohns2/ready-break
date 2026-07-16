@@ -1,170 +1,204 @@
 @import "tailwindcss";
-@import "tw-animate-css";
 
-@custom-variant dark (&:is(.dark *));
-
-/* ── Ready? Break! themeable design system ──────────────────────────────────────
-   Semantic tokens from the dark-mode handoff (design_handoff_dark_mode_and_
-   scoring). Light is the default; dark overrides the same names via the
-   `.dark` class, applied by next-themes (system-following by default, with a
-   manual toggle). Coral primary, teal success, amber reward — shared across
-   both themes.
+/* ── Ready? Break! — "The Board" design system ──────────────────────────────
+   Ported from the Claude Design project "App design for morale boosting".
+   Mental model: paper game pieces on a painted scene.
+   - scene   = the atmospheric background (navy sky / midnight / beach)
+   - paper   = the near-white pieces that sit on top
+   - ink     = the border + hard-shadow color of every piece
+   - accents = drawn FROM the scene (aurora mint/violet, moon gold, sun/sea)
+   Three user-selectable themes; scope a subtree with data-theme="aurora" |
+   "starry-night" | "sunny-beach". Aurora is the default (:root).
+   Fonts are loaded via next/font in app/layout.tsx, which sets
+   --font-baloo / --font-nunito on <html>.
    ──────────────────────────────────────────────────────────────────────── */
+
+:root,
+[data-theme="aurora"] {
+  /* Scene */
+  --scene-bg: #0c1a33;
+  --scene-ribbon-1: rgba(52, 211, 155, 0.55);  /* mint aurora ribbon */
+  --scene-ribbon-2: rgba(139, 92, 246, 0.5);   /* violet aurora ribbon */
+  --text-on-scene: #eaf2ff;
+  --text-section: #bcd0f0;                     /* section labels on scene */
+
+  /* Pieces */
+  --ink: #0a1426;
+  --shadow-color: rgba(0, 0, 0, 0.45);
+  --paper: #fffdf6;
+  --paper-2: #f1f0e8;                          /* input wells on paper */
+  --ink-on-paper: #1a2440;
+  --text-muted: #8f8d80;
+
+  /* Accents */
+  --primary: #7c4ee8;
+  --on-primary: #ffffff;
+  --label-question: #7c4ee8;
+  --accent-1: #34d39b; --on-accent-1: #0c1a33; /* aurora mint */
+  --accent-2: #8b5cf6; --on-accent-2: #ffffff; /* aurora violet */
+  --accent-3: #2da8d8; --on-accent-3: #ffffff; /* high-sky blue */
+  --live-bg: #34d39b;  --on-live: #0c1a33;
+  --dots: #34d39b;
+
+  /* Slabs (full-color pieces) */
+  --slab-social-bg: linear-gradient(120deg, #7c4ee8, #8b5cf6 60%, #6d8ff2);
+  --slab-social-text: #ffffff;
+  --slab-social-chip-bg: #5432b8;
+  --slab-social-chip-text: #ffffff;
+  --slab-feature-bg: #34d39b;
+  --slab-feature-title: #0c1a33;
+  --slab-feature-sub: #116146;
+  --slab-feature-btn-bg: #0c1a33;
+  --slab-feature-btn-text: #34d39b;
+
+  /* Wordmark tiles */
+  --tile-a-bg: #34d39b; --tile-a-text: #0c1a33;
+  --tile-b-bg: #8b5cf6; --tile-b-text: #ffffff;
+}
+
+[data-theme="starry-night"] {
+  /* Scene */
+  --scene-bg: #151a3d;
+  --scene-moon: #f7e8b8;
+  --scene-moon-glow: rgba(245, 200, 76, 0.35);
+  --text-on-scene: #eef0ff;
+  --text-section: #aeb6e8;
+
+  /* Pieces */
+  --ink: #10142e;
+  --shadow-color: rgba(0, 0, 0, 0.5);
+  --paper: #fffcf2;
+  --paper-2: #f4efdd;
+  --ink-on-paper: #20264d;
+  --text-muted: #98917a;
+
+  /* Accents */
+  --primary: #3d4bb8;
+  --on-primary: #ffffff;
+  --label-question: #b8860b;
+  --accent-1: #f5c84c; --on-accent-1: #151a3d; /* star gold */
+  --accent-2: #8d9bde; --on-accent-2: #151a3d; /* dusty starlight blue */
+  --accent-3: #3d4bb8; --on-accent-3: #ffffff; /* deep indigo */
+  --live-bg: #f5c84c;  --on-live: #151a3d;
+  --dots: #f5c84c;
+
+  /* Slabs */
+  --slab-social-bg: #3d4bb8;
+  --slab-social-text: #ffffff;
+  --slab-social-chip-bg: #f5c84c;
+  --slab-social-chip-text: #151a3d;
+  --slab-feature-bg: #f5c84c;
+  --slab-feature-title: #151a3d;
+  --slab-feature-sub: #7a6215;
+  --slab-feature-btn-bg: #151a3d;
+  --slab-feature-btn-text: #f5c84c;
+
+  /* Wordmark tiles */
+  --tile-a-bg: #f5c84c; --tile-a-text: #151a3d;
+  --tile-b-bg: #fffcf2; --tile-b-text: #151a3d;
+}
+
+[data-theme="sunny-beach"] {
+  /* Scene */
+  --scene-bg: linear-gradient(180deg, #a8dcf5 0%, #c8ecf8 34%, #8ed8d2 46%, #f5e3bb 58%, #f9edd2 100%);
+  --scene-sun: #ffd166;
+  --scene-sun-glow: rgba(255, 190, 60, 0.8);
+  --text-on-scene: #1d3a4a;
+  --text-section: #1d3a4a;
+
+  /* Pieces */
+  --ink: #1d3a4a;
+  --shadow-color: #1d3a4a;                     /* crisp solid shadow in daylight */
+  --paper: #fffdf6;
+  --paper-2: #f0f7f0;
+  --ink-on-paper: #1d3a4a;
+  --text-muted: #8fa39a;
+
+  /* Accents */
+  --primary: #ff6b5e;
+  --on-primary: #ffffff;
+  --label-question: #0c8a94;
+  --accent-1: #ffd166; --on-accent-1: #1d3a4a; /* sun gold */
+  --accent-2: #0c8a94; --on-accent-2: #ffffff; /* sea teal */
+  --accent-3: #ff6b5e; --on-accent-3: #ffffff; /* coral */
+  --live-bg: #ffd166;  --on-live: #1d3a4a;
+  --dots: #0c8a94;
+
+  /* Slabs */
+  --slab-social-bg: #0c8a94;
+  --slab-social-text: #ffffff;
+  --slab-social-chip-bg: #075e66;
+  --slab-social-chip-text: #ffffff;
+  --slab-feature-bg: #ffd166;
+  --slab-feature-title: #1d3a4a;
+  --slab-feature-sub: #7a6215;
+  --slab-feature-btn-bg: #1d3a4a;
+  --slab-feature-btn-text: #ffd166;
+
+  /* Wordmark tiles */
+  --tile-a-bg: #ff6b5e; --tile-a-text: #ffffff;
+  --tile-b-bg: #ffd166; --tile-b-text: #1d3a4a;
+}
+
+/* ── Geometry: borders, hard shadows (never blurred), radii, spacing ────── */
 :root {
-  color-scheme: light;
+  --border-piece: 2.5px solid var(--ink);   /* hero cards, slabs */
+  --border-row: 2px solid var(--ink);       /* rows, buttons, inputs */
+  --border-chip: 1.5px solid var(--ink);    /* chips, badges, dots */
 
-  /* Surfaces */
-  --background: #fff7ed; /* --surface: warm cream screen */
-  --foreground: #1f2937; /* --fg: ink */
-  --card: #ffffff; /* --surface-2: cards, controls */
-  --card-foreground: #1f2937;
-  --popover: #ffffff;
-  --popover-foreground: #1f2937;
-  --border: #fce0d6; /* peach outline */
-  --border-soft: #f0e6dc; /* subtle dividers */
-  --input: #fce0d6;
-  --hero: #2b3340; /* ink hero panel (stays dark in both themes) */
-  --hero-2: #1f2937;
+  --shadow-card: 5px 5px 0 var(--shadow-color);
+  --shadow-row: 3px 3px 0 var(--shadow-color);
+  --shadow-chip: 2px 2px 0 var(--shadow-color);
 
-  /* Text tiers */
-  --muted: #fbeadf;
-  --muted-foreground: #b08968; /* --fg-muted */
-  --fg-subtle: #9c8a7a;
-  --fg-faint: #c0a890;
+  --radius-card: 18px;
+  --radius-slab: 16px;
+  --radius-row: 14px;
+  --radius-field: 11px;
+  --radius-btn: 11px;
+  --radius-tile: 9px;
+  --radius-tile-sm: 6px;
+  --radius-pill: 999px;
+  --radius-screen: 34px;
 
-  /* Accents */
-  --primary: #ff5a5f; /* coral — actions, "you" */
-  --primary-foreground: #ffffff;
-  --primary-soft: #e64449; /* readable coral text */
-  --primary-tint: rgba(255, 90, 95, 0.1);
-  --secondary: #14b8a6; /* teal — success, correct, bonuses */
-  --secondary-foreground: #ffffff; /* --on-teal */
-  --teal-tint: rgba(20, 184, 166, 0.1);
-  --amber: #fbbf24; /* reward / gold / finals */
-  --amber-tint: rgba(251, 191, 36, 0.14);
-  --amber-ink: #b45309; /* readable amber text */
-  --on-amber: #5c4500;
-  --accent: #fce0d6; /* peach hover */
-  --accent-foreground: #1f2937;
-  --destructive: #ef4444;
-  --destructive-foreground: #ffffff;
-  --ring: #ff5a5f;
-  --radius: 1rem;
-
-  /* Elevation */
-  --shadow-card: 0 8px 22px rgba(0, 0, 0, 0.08);
-  --shadow-lift: 0 14px 30px rgba(0, 0, 0, 0.12);
-  --shadow-glow: 0 8px 22px rgba(255, 90, 95, 0.28);
+  --press-shift: 2px;
 }
 
-.dark {
-  color-scheme: dark;
+/* ── Typography: Baloo 2 does all the talking; Nunito for long-form ────── */
+:root {
+  --font-display: var(--font-baloo), system-ui, sans-serif;
+  --font-body: var(--font-nunito), system-ui, sans-serif;
 
-  /* Surfaces */
-  --background: #1e1a17;
-  --foreground: #f5efe6;
-  --card: #2a2420;
-  --card-foreground: #f5efe6;
-  --popover: #2a2420;
-  --popover-foreground: #f5efe6;
-  --border: #3a322b;
-  --border-soft: #2f2823;
-  --input: #3a322b;
-  --hero: #333d4d; /* --surface-3 */
-  --hero-2: #262e39;
+  --text-hero: 700 26px/1.15 var(--font-display);
+  --text-question: 700 22px/1.22 var(--font-display);
+  --text-title: 700 15px/1.3 var(--font-display);
+  --text-sub: 600 12px/1.35 var(--font-display);
+  --text-quote: 600 15px/1.4 var(--font-display);
+  --text-body: 600 14px/1.5 var(--font-body);
+  --text-btn: 700 15px/1 var(--font-display);
+  --text-badge: 700 11px/1 var(--font-display);
+  --text-wordmark: 700 15px/1 var(--font-display);
 
-  /* Text tiers */
-  --muted: #2f2823;
-  --muted-foreground: #b39a80;
-  --fg-subtle: #8a745f;
-  --fg-faint: #6f5f4e;
-
-  /* Accents */
-  --primary-soft: #ff8488;
-  --primary-tint: rgba(255, 90, 95, 0.12);
-  --secondary: #2dd4bf;
-  --secondary-foreground: #0f2e2a;
-  --teal-tint: rgba(45, 212, 191, 0.12);
-  --amber-tint: rgba(251, 191, 36, 0.1);
-  --amber-ink: #ebcb6e;
-  --accent: #332b25;
-  --accent-foreground: #f5efe6;
-
-  /* Elevation */
-  --shadow-card: 0 8px 22px rgba(0, 0, 0, 0.4);
-  --shadow-lift: 0 12px 28px rgba(0, 0, 0, 0.5);
-  --shadow-glow: 0 8px 22px rgba(255, 90, 95, 0.35);
-}
-
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --color-card: var(--card);
-  --color-card-foreground: var(--card-foreground);
-  --color-popover: var(--popover);
-  --color-popover-foreground: var(--popover-foreground);
-  --color-primary: var(--primary);
-  --color-primary-foreground: var(--primary-foreground);
-  --color-primary-soft: var(--primary-soft);
-  --color-primary-tint: var(--primary-tint);
-  --color-secondary: var(--secondary);
-  --color-secondary-foreground: var(--secondary-foreground);
-  --color-teal-tint: var(--teal-tint);
-  --color-amber: var(--amber);
-  --color-amber-tint: var(--amber-tint);
-  --color-amber-ink: var(--amber-ink);
-  --color-on-amber: var(--on-amber);
-  --color-muted: var(--muted);
-  --color-muted-foreground: var(--muted-foreground);
-  --color-fg-subtle: var(--fg-subtle);
-  --color-fg-faint: var(--fg-faint);
-  --color-accent: var(--accent);
-  --color-accent-foreground: var(--accent-foreground);
-  --color-destructive: var(--destructive);
-  --color-destructive-foreground: var(--destructive-foreground);
-  --color-border: var(--border);
-  --color-border-soft: var(--border-soft);
-  --color-input: var(--input);
-  --color-ring: var(--ring);
-  --color-hero: var(--hero);
-  --color-hero-2: var(--hero-2);
-  --radius-sm: calc(var(--radius) - 4px);
-  --radius-md: calc(var(--radius) - 2px);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 4px);
-  --font-sans: var(--font-nunito), ui-sans-serif, system-ui, sans-serif;
-  --font-display: var(--font-fredoka), var(--font-nunito), sans-serif;
+  --text-label: 700 13px/1 var(--font-display);
+  --tracking-label: 0.1em;
 }
 
 @layer base {
-  * {
-    border-color: var(--border);
-  }
   body {
-    background-color: var(--background);
-    color: var(--foreground);
-    font-family: var(--font-sans);
-  }
-  /* Playful display type for headings by default. */
-  h1,
-  h2,
-  h3 {
+    background: var(--scene-bg);
+    color: var(--text-on-scene);
     font-family: var(--font-display);
+  }
+  input::placeholder,
+  textarea::placeholder {
+    color: var(--text-muted);
+    opacity: 1;
   }
 }
 
-/* Confetti particle for the scoring reveal (handoff: Interactions & Behavior).
-   Each particle gets its drift via an inline var; falls, spins 720°, fades. */
-@keyframes confetti-fall {
-  0% {
-    transform: translate(0, -4vh) rotate(0deg);
-    opacity: 1;
-  }
-  80% {
-    opacity: 1;
-  }
-  100% {
-    transform: translate(var(--confetti-drift, 0px), 105vh) rotate(720deg);
-    opacity: 0;
-  }
+/* Sonner toast pieces follow the Board look. */
+:root {
+  --popover: var(--paper);
+  --popover-foreground: var(--ink-on-paper);
+  --border: var(--ink);
+  --radius: var(--radius-row);
 }

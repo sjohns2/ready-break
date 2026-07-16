@@ -2,7 +2,13 @@
 
 A daily team-huddle app for retail stores — the morning meeting, on every
 employee's phone, with a live display for the break-room TV.
-Next.js (App Router) + Convex + Tailwind v4 + shadcn/ui.
+Next.js (App Router) + Convex + Tailwind v4.
+
+The visual system is **The Board** (designed in the Claude Design project
+"App design for morale boosting"): chunky game-piece UI — paper cards with
+ink borders and hard offset shadows, Baloo 2 type, letter-tile icons,
+tile-dot progress — on a painted scene. Three user-selectable themes:
+**Aurora** (default), **Starry Night**, and **Sunny Beach**.
 
 Employees scan a QR code, sign in with their **employee ID + a PIN they
 choose**, and see everything from the huddle: the icebreaker (they answer
@@ -14,43 +20,50 @@ zone + break time. Anyone who missed the huddle catches up from the archive.
 
 | Section | What it holds | Interactive? |
 |---|---|---|
-| 🧊 Icebreaker | The day's question | Employees answer from their phones; answers stream onto the TV live |
-| 👏 Shout-outs | Recognition for teammates | Employees send their own from their phones |
-| 📈 Numbers & goals | Yesterday's KPIs, today's goals, recap notes | — |
-| 📣 Announcements | Store ops (parking on busy days), careers (internships), customer promos | — |
-| 🎓 Training | Video / slides / PDF / Kahoot link or activity, plus small-group splits | — |
-| 🗺️ Zones & breaks | The zone chart; each employee's own row is highlighted on their phone | — |
+| 🧊 The question | The day's icebreaker | Employees answer from their phones; answers stream onto the TV live |
+| 👏 Humans being great | Peer shout-outs with claps | Employees submit; a **manager approves** before it hits the Board |
+| 🧠 Huddle trivia | Our own format — stacked A/B/C/D on the phone, suspense tally + REVEAL on the big screen, streaks | Fully live: manager drives, phones lock in |
+| 📈 The numbers | Yesterday's KPIs, today's goals, recap notes | — |
+| 📣 Stuff worth knowing | Store ops (parking), careers (internships), promos — letter-tile rows with detail modals | — |
+| 🎓 Training time | Video / slides / PDF / Kahoot link or activity, plus small-group splits | — |
+| 🗺️ Zones & breaks | The zone chart; the employee's own row is flagged on their phone | — |
 
 ## Routes
 
 ```
 /          employee sign-in (first-time claim: employee ID + choose a PIN)
-/today     today's huddle (interactive) + recent archive
+/today     The Board — today's huddle feed (interactive) + recent archive
 /huddle/x  read-only past huddle
-/display   break-room TV view — follows the manager's live-section control
+/trivia    live trivia, phone view
+/display   break-room big screen — live sections; trivia takes it over
 /qr        "scan to sign in" QR page
-/admin     manager dashboard: huddles, roster, PIN resets, activity
+/admin     manager panel: Today, Board, Approvals, Trivia, Roster, QR & screen
 ```
 
 ## Files
 
 ```
 convex/
-  schema.ts          employees, huddles, icebreakerAnswers, admins, adminActivity
+  schema.ts          employees, huddles, icebreakerAnswers, shoutouts,
+                     triviaSessions/Answers, admins, adminActivity
   lib/huddle.ts      section ids/labels + section payload validators (shared with frontend)
   access.ts          employee auth: claim / signIn / changePin / requestPinReset
   admin.ts           manager auth + roster + employee PIN resets + activity feed
-  huddles.ts         huddle CRUD, publish, live-section control, icebreaker, shout-outs
+  huddles.ts         huddle CRUD, publish, live-section control, icebreaker answers
+  shoutouts.ts       approval queue, claps, manager posts
+  trivia.ts          launch / answer / reveal / next, streaks, summary
 app/
   page.tsx           employee sign-in
-  today/page.tsx     employee home
+  today/page.tsx     The Board feed
+  trivia/page.tsx    trivia phone view
   huddle/[id]/       archive detail
-  display/page.tsx   TV view
-  admin/page.tsx     manager dashboard (+ HuddleEditor.tsx, Roster.tsx)
+  display/page.tsx   big-screen view
+  admin/page.tsx     manager panel (+ HuddleEditor, Roster, Approvals, TriviaControl)
 components/
-  HuddleSections.tsx the six sections, shared by phone + archive views
-  QRCode.tsx         sign-in QR
-  ui/                shadcn/ui components
+  board/             The Board design system (core, pieces, game, scene)
+  HuddleBoard.tsx    huddle sections as Board pieces (feed + archive)
+  QRCode.tsx         sign-in QR piece
+lib/icebreakers.ts   the 🎲 SURPRISE ME question bank
 ```
 
 ## Setup
@@ -97,7 +110,12 @@ bunx convex run admin:setupAdmins \
 
 ## Notes / roadmap
 
-- Dark mode ships (follows the device, toggle to override).
+- Theming: three Board scenes (Aurora / Starry Night / Sunny Beach), picked
+  from the feed and persisted per device. Tokens live in `app/globals.css`;
+  components never hardcode theme colors.
+- Designed but not yet built (wireframed in the design project, awaiting a
+  hi-fi pass there): bracket picks (`MatchupCard` is ported and ready), a
+  richer announcement composer, and dedicated break-room signage.
 - Multi-store support (per-store namespacing) is the obvious next step if
   this outgrows one location.
 - A native app wrapper is unnecessary to start: the web app is

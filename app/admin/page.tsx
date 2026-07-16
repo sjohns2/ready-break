@@ -1,8 +1,9 @@
 "use client";
 
-// Manager dashboard: huddles (create days in advance, edit, publish, drive
-// the TV), roster + PIN resets, and the activity feed. Auth model unchanged
-// from the bracket era: username + password, bearer adminId in localStorage.
+// Manager panel, Board style (per ui_kits/break-room/manager.html): one desk
+// with a sidebar — Today (icebreaker + TV controls), Board (huddle editor),
+// Approvals (shout-out queue), Trivia (build + drive the game), Roster, and
+// QR & screen. Auth model unchanged: username + password, bearer adminId.
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
@@ -10,16 +11,17 @@ import { useMutation, useQuery } from "convex/react";
 import { toast } from "sonner";
 import { api } from "../../convex/_generated/api";
 import { Id } from "../../convex/_generated/dataModel";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { RecentActivity } from "../components/RecentActivity";
-import { HuddleEditor } from "./HuddleEditor";
+import { Badge, BoardButton, SectionLabel, TextField } from "@/components/board/core";
+import { PaperCard, TileDots } from "@/components/board/pieces";
+import { AppScene, Wordmark } from "@/components/board/scene";
+import { SignInQRCode } from "@/components/QRCode";
+import { HuddlesTab } from "./HuddleEditor";
 import { Roster } from "./Roster";
+import { Approvals } from "./Approvals";
+import { TriviaControl } from "./TriviaControl";
+import { RecentActivity } from "../components/RecentActivity";
 import { errorMessage } from "@/lib/errors";
+import { ICEBREAKER_BANK } from "@/lib/icebreakers";
 import {
   localDateString,
   SECTION_EMOJI,
@@ -27,8 +29,10 @@ import {
   SECTION_LABELS,
   type SectionId,
 } from "../../convex/lib/huddle";
+import { weekdayOf } from "@/components/HuddleBoard";
 
 type Session = { adminId: Id<"admins">; displayName: string };
+type Tab = "today" | "board" | "approvals" | "trivia" | "roster" | "screen";
 
 function readSession(): Session | null {
   const id = window.localStorage.getItem("adminId");
@@ -38,7 +42,6 @@ function readSession(): Session | null {
 }
 
 export default function AdminPage() {
-  // localStorage only after mount — hydration safety.
   const [session, setSession] = useState<Session | null>(null);
   const [hydrated, setHydrated] = useState(false);
   useEffect(() => {
@@ -46,21 +49,18 @@ export default function AdminPage() {
     setHydrated(true);
   }, []);
 
-  const sessionValid = useQuery(
-    api.admin.verifySession,
-    session ? { adminId: session.adminId } : "skip",
-  );
+  const sessionValid = useQuery(api.admin.verifySession, session ? { adminId: session.adminId } : "skip");
 
   if (!hydrated) {
     return (
-      <main className="mx-auto flex min-h-screen max-w-md flex-col items-center justify-center px-4">
-        <p className="text-sm text-muted-foreground">Loading…</p>
-      </main>
+      <AppScene>
+        <main style={{ minHeight: "100vh", display: "grid", placeItems: "center" }}>
+          <span style={{ font: "var(--text-sub)", color: "var(--text-on-scene)" }}>Loading…</span>
+        </main>
+      </AppScene>
     );
   }
-  if (!session || sessionValid === false) {
-    return <LoginForm onLogin={setSession} />;
-  }
+  if (!session || sessionValid === false) return <LoginForm onLogin={setSession} />;
   return (
     <Panel
       session={session}
@@ -97,221 +97,261 @@ function LoginForm({ onLogin }: { onLogin: (s: Session) => void }) {
   }
 
   return (
-    <main className="mx-auto max-w-md space-y-4 px-4 py-10">
-      <h1 className="text-2xl font-semibold tracking-tight">Manager login 🔐</h1>
-      {seedStatus && !seedStatus.adminsSeeded && (
-        <Card className="border-amber-500/40 bg-amber-500/5">
-          <CardHeader>
-            <CardTitle className="text-base">No managers seeded yet</CardTitle>
-            <CardDescription>
-              Run <code className="text-xs">bunx convex run admin:setupAdmins &apos;{"{"}...{"}"}&apos;</code>{" "}
-              from the terminal to seed manager accounts.
-            </CardDescription>
-          </CardHeader>
-        </Card>
-      )}
-      <form onSubmit={handleSubmit} className="space-y-3">
-        <div>
-          <Label htmlFor="username">Username</Label>
-          <Input id="username" value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" required />
+    <AppScene>
+      <main style={{ maxWidth: 390, margin: "0 auto", minHeight: "100vh", padding: "0 18px", display: "flex", flexDirection: "column", justifyContent: "center" }}>
+        <div style={{ display: "flex", justifyContent: "center", marginBottom: 16 }}>
+          <Wordmark />
         </div>
-        <div>
-          <Label htmlFor="password">Password</Label>
-          <Input id="password" type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" required />
-        </div>
-        <Button type="submit" disabled={busy} className="w-full rounded-2xl font-display font-semibold">
-          {busy ? "Logging in…" : "Log in"}
-        </Button>
-      </form>
-    </main>
+        <PaperCard>
+          <SectionLabel on="question" style={{ fontSize: 11 }}>MANAGER LOGIN 🔐</SectionLabel>
+          {seedStatus && !seedStatus.adminsSeeded && (
+            <div style={{ font: "var(--text-sub)", color: "var(--text-muted)", marginTop: 8 }}>
+              No managers seeded yet — run{" "}
+              <code style={{ fontSize: 11 }}>bunx convex run admin:setupAdmins &apos;{"{…}"}&apos;</code> first.
+            </div>
+          )}
+          <form style={{ display: "flex", flexDirection: "column", gap: 10, marginTop: 12 }} onSubmit={handleSubmit}>
+            <TextField placeholder="Username" value={username} onChange={setUsername} required />
+            <TextField placeholder="Password" type="password" value={password} onChange={setPassword} required />
+            <BoardButton type="submit" disabled={busy}>{busy ? "…" : "LOG IN"}</BoardButton>
+          </form>
+        </PaperCard>
+      </main>
+    </AppScene>
+  );
+}
+
+function NavItem({ children, active, count, onClick }: {
+  children: React.ReactNode;
+  active?: boolean;
+  count?: number;
+  onClick?: () => void;
+}) {
+  return (
+    <div
+      onClick={onClick}
+      style={{
+        display: "flex", alignItems: "center", gap: 8,
+        font: "var(--text-title)", color: active ? "var(--ink-on-paper)" : "var(--text-muted)",
+        background: active ? "var(--paper-2)" : "transparent",
+        border: active ? "var(--border-chip)" : "2px solid transparent",
+        borderRadius: "var(--radius-row)", padding: "7px 10px",
+        cursor: "pointer",
+      }}
+    >
+      <span style={{ flex: 1 }}>{children}</span>
+      {count != null && count > 0 && <Badge variant="new">{count}</Badge>}
+    </div>
   );
 }
 
 function Panel({ session, onLogout }: { session: Session; onLogout: () => void }) {
-  const huddles = useQuery(api.huddles.listAll, { adminId: session.adminId }) ?? [];
-  const roster = useQuery(api.admin.listEmployees, { adminId: session.adminId }) ?? [];
+  const [tab, setTab] = useState<Tab>("today");
+  const pending = useQuery(api.shoutouts.listPending, { adminId: session.adminId }) ?? [];
+
+  return (
+    <AppScene>
+      <main style={{ maxWidth: 980, margin: "0 auto", padding: 18, display: "flex", flexDirection: "column", gap: 12, minHeight: "100vh", boxSizing: "border-box" }}>
+        {/* Header */}
+        <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+          <Wordmark />
+          <Badge variant="pill">MANAGER · {session.displayName.toUpperCase()}</Badge>
+          <span style={{ marginLeft: "auto", display: "flex", gap: 8 }}>
+            <Link href="/display" target="_blank" style={{ textDecoration: "none" }}>
+              <Badge variant="pill">📺 OPEN TV</Badge>
+            </Link>
+            <span onClick={onLogout} style={{ cursor: "pointer" }}>
+              <Badge variant="pill">LOG OUT</Badge>
+            </span>
+          </span>
+        </div>
+
+        <div style={{ display: "flex", gap: 12, flex: 1, alignItems: "flex-start" }}>
+          {/* Sidebar */}
+          <PaperCard style={{ width: 172, flex: "none", display: "flex", flexDirection: "column", gap: 4, padding: "12px 10px", position: "sticky", top: 18 }}>
+            <NavItem active={tab === "today"} onClick={() => setTab("today")}>▶ Today</NavItem>
+            <NavItem active={tab === "board"} onClick={() => setTab("board")}>📌 Board</NavItem>
+            <NavItem active={tab === "approvals"} count={pending.length} onClick={() => setTab("approvals")}>🎖️ Approvals</NavItem>
+            <NavItem active={tab === "trivia"} onClick={() => setTab("trivia")}>🧠 Trivia</NavItem>
+            <NavItem active={tab === "roster"} onClick={() => setTab("roster")}>👥 Roster</NavItem>
+            <NavItem active={tab === "screen"} onClick={() => setTab("screen")}>⚙️ QR &amp; screen</NavItem>
+          </PaperCard>
+
+          {/* Main */}
+          <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 12 }}>
+            {tab === "today" && <TodayTab adminId={session.adminId} />}
+            {tab === "board" && <HuddlesTab adminId={session.adminId} />}
+            {tab === "approvals" && <Approvals adminId={session.adminId} />}
+            {tab === "trivia" && <TriviaControl adminId={session.adminId} />}
+            {tab === "roster" && <Roster adminId={session.adminId} />}
+            {tab === "screen" && <ScreenTab />}
+          </div>
+        </div>
+      </main>
+    </AppScene>
+  );
+}
+
+/* ── Today: icebreaker + publish + TV remote ───────────────────────────── */
+
+function TodayTab({ adminId }: { adminId: Id<"admins"> }) {
+  const today = localDateString(new Date());
+  const huddles = useQuery(api.huddles.listAll, { adminId }) ?? [];
+  const huddle = huddles.find((h) => h.date === today);
+  const answers = useQuery(api.huddles.listIcebreakerAnswers, huddle ? { huddleId: huddle._id } : "skip") ?? [];
+  const teamSize = useQuery(api.access.teamSize) ?? 0;
+
   const create = useMutation(api.huddles.create);
+  const update = useMutation(api.huddles.update);
   const setStatus = useMutation(api.huddles.setStatus);
-  const removeHuddle = useMutation(api.huddles.remove);
   const setLiveSection = useMutation(api.huddles.setLiveSection);
 
-  const today = localDateString(new Date());
-  const [newDate, setNewDate] = useState(today);
-  const [newQuestion, setNewQuestion] = useState("");
-  const [editingId, setEditingId] = useState<Id<"huddles"> | null>(null);
+  const [customQ, setCustomQ] = useState("");
+  const [bankIndex, setBankIndex] = useState(0);
 
-  async function handleCreate(e: React.FormEvent) {
-    e.preventDefault();
+  async function surpriseMe() {
+    if (!huddle) return;
+    const q = ICEBREAKER_BANK[bankIndex % ICEBREAKER_BANK.length];
+    setBankIndex((i) => i + 1);
     try {
-      const r = await create({
-        adminId: session.adminId,
-        date: newDate,
-        icebreakerQuestion: newQuestion.trim() || undefined,
-      });
-      setNewQuestion("");
-      setEditingId(r.huddleId);
-      toast.success(`Huddle created for ${newDate} — it's a draft until you publish.`);
+      await update({ adminId, huddleId: huddle._id, patch: { icebreakerQuestion: q } });
     } catch (err: unknown) {
-      toast.error(errorMessage(err, "Couldn't create the huddle."));
+      toast.error(errorMessage(err, "Couldn't swap the question."));
     }
   }
 
+  if (!huddle) {
+    return (
+      <PaperCard>
+        <SectionLabel on="question">TODAY — {weekdayOf(today)}</SectionLabel>
+        <div style={{ font: "var(--text-title)", marginTop: 8 }}>No huddle for today yet.</div>
+        <BoardButton
+          style={{ marginTop: 10 }}
+          onClick={() =>
+            void create({ adminId, date: today, icebreakerQuestion: ICEBREAKER_BANK[0] })
+              .then(() => toast.success("Created — it's a draft until you publish."))
+              .catch((err: unknown) => toast.error(errorMessage(err, "Couldn't create it.")))
+          }
+        >
+          + CREATE TODAY&apos;S HUDDLE
+        </BoardButton>
+      </PaperCard>
+    );
+  }
+
+  const published = huddle.status === "published";
+
   return (
-    <main className="mx-auto max-w-2xl px-4 py-6 pb-24">
-      <header className="mb-4 flex items-center justify-between">
-        <div>
-          <div className="font-display text-2xl font-bold text-primary">🏈 Ready? Break!</div>
-          <p className="text-sm font-semibold text-muted-foreground">
-            Manager dashboard — {session.displayName}
-          </p>
+    <>
+      {/* Icebreaker */}
+      <PaperCard style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+        <Badge variant="live">ICEBREAKER</Badge>
+        <span style={{ font: "var(--text-title)", flex: 1, minWidth: 180 }}>
+          {huddle.icebreakerQuestion ? `“${huddle.icebreakerQuestion}”` : "No question set."}
+        </span>
+        <BoardButton variant="paper" size="sm" onClick={() => void surpriseMe()}>🎲 SURPRISE ME</BoardButton>
+      </PaperCard>
+      <PaperCard size="row">
+        <form
+          style={{ display: "flex", gap: 8 }}
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!customQ.trim()) return;
+            void update({ adminId, huddleId: huddle._id, patch: { icebreakerQuestion: customQ.trim() } })
+              .then(() => { setCustomQ(""); toast.success("Question set."); })
+              .catch((err: unknown) => toast.error(errorMessage(err, "Couldn't save it.")));
+          }}
+        >
+          <TextField placeholder="…or write your own question" value={customQ} onChange={setCustomQ} />
+          <BoardButton type="submit" size="sm">SET</BoardButton>
+        </form>
+      </PaperCard>
+
+      {/* Status + answers */}
+      <PaperCard>
+        <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+          <SectionLabel on="question">THE BOARD — {weekdayOf(today)}</SectionLabel>
+          <Badge variant={published ? "live" : "chip"}>{published ? "LIVE" : "DRAFT"}</Badge>
+          <span style={{ marginLeft: "auto" }}>
+            <BoardButton
+              variant={published ? "paper" : "primary"}
+              size="sm"
+              onClick={() =>
+                void setStatus({ adminId, huddleId: huddle._id, status: published ? "draft" : "published" })
+                  .then(() => toast.success(published ? "Unpublished." : "The Board is live! 🎉"))
+                  .catch((err: unknown) => toast.error(errorMessage(err, "Couldn't update.")))
+              }
+            >
+              {published ? "UNPUBLISH" : "▶ PUBLISH"}
+            </BoardButton>
+          </span>
         </div>
-        <div className="flex gap-1">
-          <Button asChild variant="outline" size="sm" className="rounded-2xl text-xs">
-            <Link href="/display" target="_blank">Open TV display ↗</Link>
-          </Button>
-          <Button variant="ghost" size="sm" className="rounded-2xl text-xs" onClick={onLogout}>
-            Log out
-          </Button>
+        <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 10 }}>
+          <span style={{ font: "var(--text-sub)", color: "var(--text-muted)" }}>icebreaker answers</span>
+          <TileDots total={Math.max(teamSize, answers.length, 1)} filled={answers.length} />
         </div>
-      </header>
+      </PaperCard>
 
-      <Tabs defaultValue="huddles">
-        <TabsList className="grid w-full grid-cols-3">
-          <TabsTrigger value="huddles">Huddles</TabsTrigger>
-          <TabsTrigger value="roster">Roster</TabsTrigger>
-          <TabsTrigger value="activity">Activity</TabsTrigger>
-        </TabsList>
+      {/* TV remote */}
+      {published && (
+        <PaperCard>
+          <SectionLabel on="question">TV REMOTE — WHAT&apos;S ON SCREEN</SectionLabel>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 7, marginTop: 10 }}>
+            <BoardButton
+              variant={!huddle.liveSection ? "ink" : "paper"}
+              size="sm"
+              onClick={() => void setLiveSection({ adminId, huddleId: huddle._id, section: null })}
+            >
+              AGENDA
+            </BoardButton>
+            {SECTION_IDS.map((s: SectionId) => (
+              <BoardButton
+                key={s}
+                variant={huddle.liveSection === s ? "ink" : "paper"}
+                size="sm"
+                onClick={() => void setLiveSection({ adminId, huddleId: huddle._id, section: s })}
+              >
+                {SECTION_EMOJI[s]} {SECTION_LABELS[s]}
+              </BoardButton>
+            ))}
+          </div>
+          <div style={{ font: "var(--text-sub)", color: "var(--text-muted)", marginTop: 8 }}>
+            Heads up: a live trivia game takes over the big screen automatically.
+          </div>
+        </PaperCard>
+      )}
+    </>
+  );
+}
 
-        <TabsContent value="huddles" className="mt-3 space-y-4">
-          <Card className="rounded-3xl">
-            <CardHeader>
-              <CardTitle className="text-base">New huddle</CardTitle>
-              <CardDescription>Set up as many days ahead as you like — drafts stay hidden until published.</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <form className="flex flex-wrap items-end gap-2" onSubmit={handleCreate}>
-                <div>
-                  <Label htmlFor="date">Date</Label>
-                  <Input id="date" type="date" value={newDate} onChange={(e) => setNewDate(e.target.value)} required />
-                </div>
-                <div className="min-w-48 flex-1">
-                  <Label htmlFor="q">Icebreaker (optional)</Label>
-                  <Input id="q" value={newQuestion} onChange={(e) => setNewQuestion(e.target.value)} placeholder="What 3 things would you take to a deserted island?" />
-                </div>
-                <Button type="submit" className="rounded-2xl font-display font-semibold">Create</Button>
-              </form>
-            </CardContent>
-          </Card>
+/* ── QR & screen ───────────────────────────────────────────────────────── */
 
-          {huddles.map((h) => (
-            <Card key={h._id} className="rounded-3xl">
-              <CardHeader>
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <CardTitle className="text-base">
-                    {h.date}
-                    {h.date === today && <span className="ml-2 text-xs font-semibold text-primary-soft">today</span>}
-                    <Badge variant={h.status === "published" ? "default" : "outline"} className="ml-2 rounded-full text-[10px]">
-                      {h.status}
-                    </Badge>
-                  </CardTitle>
-                  <div className="flex flex-wrap gap-1">
-                    <Button size="sm" variant="outline" className="rounded-2xl text-xs" onClick={() => setEditingId(editingId === h._id ? null : h._id)}>
-                      {editingId === h._id ? "Close editor" : "Edit"}
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      className="rounded-2xl text-xs"
-                      onClick={async () => {
-                        try {
-                          await setStatus({
-                            adminId: session.adminId,
-                            huddleId: h._id,
-                            status: h.status === "published" ? "draft" : "published",
-                          });
-                          toast.success(h.status === "published" ? "Unpublished." : "Published! 🎉");
-                        } catch (err: unknown) {
-                          toast.error(errorMessage(err, "Couldn't update."));
-                        }
-                      }}
-                    >
-                      {h.status === "published" ? "Unpublish" : "Publish"}
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      className="rounded-2xl text-xs text-destructive"
-                      onClick={async () => {
-                        if (!window.confirm(`Delete the ${h.date} huddle? This can't be undone.`)) return;
-                        try {
-                          await removeHuddle({ adminId: session.adminId, huddleId: h._id });
-                          if (editingId === h._id) setEditingId(null);
-                          toast.success("Deleted.");
-                        } catch (err: unknown) {
-                          toast.error(errorMessage(err, "Couldn't delete."));
-                        }
-                      }}
-                    >
-                      Delete
-                    </Button>
-                  </div>
-                </div>
-                {h.status === "published" && h.date === today && (
-                  <div className="mt-2">
-                    <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                      TV display — what&apos;s on screen
-                    </p>
-                    <div className="flex flex-wrap gap-1">
-                      <Button
-                        size="sm"
-                        variant={!h.liveSection ? "default" : "outline"}
-                        className="rounded-2xl text-xs"
-                        onClick={() => setLiveSection({ adminId: session.adminId, huddleId: h._id, section: null })}
-                      >
-                        Agenda
-                      </Button>
-                      {SECTION_IDS.map((s: SectionId) => (
-                        <Button
-                          key={s}
-                          size="sm"
-                          variant={h.liveSection === s ? "default" : "outline"}
-                          className="rounded-2xl text-xs"
-                          onClick={() => setLiveSection({ adminId: session.adminId, huddleId: h._id, section: s })}
-                        >
-                          {SECTION_EMOJI[s]} {SECTION_LABELS[s]}
-                        </Button>
-                      ))}
-                    </div>
-                  </div>
-                )}
-              </CardHeader>
-              {editingId === h._id && (
-                <CardContent>
-                  <HuddleEditor adminId={session.adminId} huddle={h} roster={roster} />
-                </CardContent>
-              )}
-            </Card>
-          ))}
-          {huddles.length === 0 && (
-            <p className="text-sm text-muted-foreground">No huddles yet — create your first one above.</p>
-          )}
-        </TabsContent>
-
-        <TabsContent value="roster" className="mt-3">
-          <Roster adminId={session.adminId} />
-        </TabsContent>
-
-        <TabsContent value="activity" className="mt-3">
-          <Card className="rounded-3xl">
-            <CardHeader>
-              <CardTitle className="text-base">Recent manager activity</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <RecentActivity />
-            </CardContent>
-          </Card>
-        </TabsContent>
-      </Tabs>
-    </main>
+function ScreenTab() {
+  return (
+    <>
+      <PaperCard style={{ display: "flex", alignItems: "center", gap: 16, flexWrap: "wrap" }}>
+        <SignInQRCode size={150} />
+        <div style={{ flex: 1, minWidth: 200 }}>
+          <SectionLabel on="question">SCAN TO JOIN</SectionLabel>
+          <div style={{ font: "var(--text-sub)", color: "var(--text-muted)", marginTop: 6 }}>
+            Employees scan to open the Board — print it, tape it by the time clock, put it on the TV.
+          </div>
+          <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
+            <Link href="/qr" target="_blank" style={{ textDecoration: "none" }}>
+              <BoardButton variant="paper" size="sm">🖨 PRINTABLE PAGE</BoardButton>
+            </Link>
+            <Link href="/display" target="_blank" style={{ textDecoration: "none" }}>
+              <BoardButton variant="paper" size="sm">📺 OPEN TV DISPLAY</BoardButton>
+            </Link>
+          </div>
+        </div>
+      </PaperCard>
+      <PaperCard>
+        <SectionLabel on="question">PAPER TRAIL</SectionLabel>
+        <div style={{ marginTop: 8 }}>
+          <RecentActivity />
+        </div>
+      </PaperCard>
+    </>
   );
 }

@@ -152,23 +152,6 @@ test("icebreaker answers upsert one row per employee and list with short names",
   ).rejects.toThrow("280");
 });
 
-test("employee shout-outs append with the sender's first name", async () => {
-  const t = convexTest(schema, modules);
-  const { adminId, employeeId } = await seed(t);
-  const { huddleId } = await t.mutation(api.huddles.create, { adminId, date: "2026-07-20" });
-  await t.mutation(api.huddles.setStatus, { adminId, huddleId, status: "published" });
-  await t.mutation(api.huddles.addRecognition, {
-    employeeId,
-    huddleId,
-    to: "Sam",
-    message: "Covered my closing shift last minute!",
-  });
-  const h = await t.query(api.huddles.getForDate, { date: "2026-07-20" });
-  expect(h?.recognitions).toEqual([
-    { to: "Sam", from: "Jordan", message: "Covered my closing shift last minute!" },
-  ]);
-});
-
 test("remove deletes the huddle and its icebreaker answers", async () => {
   const t = convexTest(schema, modules);
   const { adminId, employeeId } = await seed(t);

@@ -1,17 +1,16 @@
 import type { Metadata } from "next";
-import { Fredoka, Nunito } from "next/font/google";
+import { Baloo_2, Nunito } from "next/font/google";
 import { Toaster } from "@/components/ui/sonner";
-import { ThemeToggle } from "@/components/ThemeToggle";
 import { Providers } from "./providers";
 import "./globals.css";
 
-// 1c "Playful" design direction — Fredoka (display/UI) + Nunito (body).
-// Exposed as CSS variables so the playful surfaces can opt in without
-// changing the rest of the app's typography.
-const fredoka = Fredoka({
+// "The Board" design system: Baloo 2 does ALL UI text (weights do the
+// hierarchy); Nunito is reserved for long-form body copy. Exposed as CSS
+// variables consumed by the token layer in globals.css.
+const baloo = Baloo_2({
   subsets: ["latin"],
-  weight: ["500", "600", "700"],
-  variable: "--font-fredoka",
+  weight: ["500", "600", "700", "800"],
+  variable: "--font-baloo",
 });
 const nunito = Nunito({
   subsets: ["latin"],
@@ -21,18 +20,17 @@ const nunito = Nunito({
 
 export const metadata: Metadata = {
   title: "Ready? Break!",
-  description: "Round of 32 (tutorial) → Final prediction contest",
+  description: "Your daily team huddle, on your phone",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    // suppressHydrationWarning: next-themes sets class/style on <html> before
-    // hydration, which React would otherwise flag as a mismatch.
-    <html lang="en" className={`${fredoka.variable} ${nunito.variable}`} suppressHydrationWarning>
-      <body className="min-h-screen bg-background font-sans text-foreground antialiased">
+    // suppressHydrationWarning: next-themes stamps data-theme on <html>
+    // before hydration, which React would otherwise flag as a mismatch.
+    <html lang="en" className={`${baloo.variable} ${nunito.variable}`} suppressHydrationWarning>
+      <body className="min-h-screen antialiased">
         <Providers>
           {children}
-          <ThemeToggle />
           <Toaster richColors position="top-right" />
         </Providers>
       </body>

@@ -11,6 +11,8 @@
 import type * as access from "../access.js";
 import type * as admin from "../admin.js";
 import type * as huddles from "../huddles.js";
+import type * as shoutouts from "../shoutouts.js";
+import type * as trivia from "../trivia.js";
 import type * as lib_admin from "../lib/admin.js";
 import type * as lib_crypto from "../lib/crypto.js";
 import type * as lib_employee from "../lib/employee.js";
@@ -27,6 +29,8 @@ declare const fullApi: ApiFromModules<{
   access: typeof access;
   admin: typeof admin;
   huddles: typeof huddles;
+  shoutouts: typeof shoutouts;
+  trivia: typeof trivia;
   "lib/admin": typeof lib_admin;
   "lib/crypto": typeof lib_crypto;
   "lib/employee": typeof lib_employee;

@@ -1,94 +1,151 @@
 "use client";
 
-// Section-by-section huddle editor. Each section card edits local state and
-// saves independently via huddles.update (a partial patch), so a half-typed
-// zone chart never clobbers the icebreaker. Row-based sections (KPIs,
-// announcements, shout-outs, groups, assignments) use simple add/remove rows.
+// Board tab: create huddles days ahead, edit them section by section, and
+// publish. Each section saves independently via huddles.update — a
+// half-typed zone chart never clobbers the icebreaker.
 
 import { useState } from "react";
-import { useMutation } from "convex/react";
+import { useMutation, useQuery } from "convex/react";
 import { toast } from "sonner";
-import { Plus, Trash2 } from "lucide-react";
 import { api } from "../../convex/_generated/api";
 import type { Doc, Id } from "../../convex/_generated/dataModel";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { Badge, BoardButton, SectionLabel, TextArea, TextField } from "@/components/board/core";
+import { PaperCard } from "@/components/board/pieces";
 import { errorMessage } from "@/lib/errors";
-import { SECTION_EMOJI, SECTION_LABELS } from "../../convex/lib/huddle";
+import { localDateString } from "../../convex/lib/huddle";
 
 type Huddle = Doc<"huddles">;
-type RosterEntry = {
-  employeeId: string;
-  employeeCode: string;
-  firstName: string;
-  lastName: string;
-  active: boolean;
-};
-
-type Recognition = { to: string; from?: string; message: string };
 type Kpi = { label: string; yesterday?: string; goal?: string };
-type Announcement = { title: string; body?: string; tag?: "ops" | "career" | "promo" };
+type Announcement = Huddle["announcements"][number];
 type Group = { name: string; members: string[] };
 type Assignment = { employeeCode?: string; name: string; zone: string; breakTime?: string };
 type TrainingKind = "video" | "slides" | "pdf" | "kahoot" | "activity";
 
-const selectClass =
-  "h-9 rounded-2xl border border-input bg-transparent px-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring";
-const textareaClass =
-  "w-full rounded-2xl border border-input bg-transparent px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring";
+const selectStyle: React.CSSProperties = {
+  background: "var(--paper-2)",
+  border: "var(--border-row)",
+  borderRadius: "var(--radius-field)",
+  padding: "9px 10px",
+  font: "600 13px var(--font-display)",
+  color: "var(--ink-on-paper)",
+  outline: "none",
+};
 
-function SectionEditorCard({
-  section,
-  description,
-  onSave,
-  children,
-}: {
-  section: keyof typeof SECTION_LABELS;
-  description?: string;
+function RowButton({ children, onClick }: { children: React.ReactNode; onClick: () => void }) {
+  return <BoardButton variant="paper" size="sm" onClick={onClick}>{children}</BoardButton>;
+}
+
+export function HuddlesTab({ adminId }: { adminId: Id<"admins"> }) {
+  const huddles = useQuery(api.huddles.listAll, { adminId }) ?? [];
+  const create = useMutation(api.huddles.create);
+  const setStatus = useMutation(api.huddles.setStatus);
+  const removeHuddle = useMutation(api.huddles.remove);
+
+  const today = localDateString(new Date());
+  const [newDate, setNewDate] = useState(today);
+  const [editingId, setEditingId] = useState<Id<"huddles"> | null>(null);
+
+  return (
+    <>
+      <PaperCard>
+        <SectionLabel on="question">NEW HUDDLE</SectionLabel>
+        <form
+          style={{ display: "flex", gap: 8, marginTop: 10, alignItems: "center", flexWrap: "wrap" }}
+          onSubmit={(e) => {
+            e.preventDefault();
+            void create({ adminId, date: newDate })
+              .then((r) => { setEditingId(r.huddleId); toast.success(`Huddle created for ${newDate} — draft until you publish.`); })
+              .catch((err: unknown) => toast.error(errorMessage(err, "Couldn't create it.")));
+          }}
+        >
+          <input
+            type="date"
+            value={newDate}
+            onChange={(e) => setNewDate(e.target.value)}
+            style={{ ...selectStyle, colorScheme: "light" }}
+            required
+          />
+          <BoardButton type="submit" size="sm">+ CREATE</BoardButton>
+          <span style={{ font: "var(--text-sub)", color: "var(--text-muted)" }}>
+            set up as many days ahead as you like
+          </span>
+        </form>
+      </PaperCard>
+
+      {huddles.map((h) => (
+        <PaperCard key={h._id}>
+          <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+            <span style={{ font: "var(--text-title)" }}>{h.date}</span>
+            {h.date === today && <Badge variant="live">TODAY</Badge>}
+            <Badge variant={h.status === "published" ? "new" : "chip"}>{h.status}</Badge>
+            <span style={{ marginLeft: "auto", display: "flex", gap: 6 }}>
+              <RowButton onClick={() => setEditingId(editingId === h._id ? null : h._id)}>
+                {editingId === h._id ? "CLOSE" : "✏️ EDIT"}
+              </RowButton>
+              <RowButton
+                onClick={() =>
+                  void setStatus({ adminId, huddleId: h._id, status: h.status === "published" ? "draft" : "published" })
+                    .then(() => toast.success(h.status === "published" ? "Unpublished." : "Published! 🎉"))
+                    .catch((err: unknown) => toast.error(errorMessage(err, "Couldn't update.")))
+                }
+              >
+                {h.status === "published" ? "UNPUBLISH" : "▶ PUBLISH"}
+              </RowButton>
+              <RowButton
+                onClick={() => {
+                  if (!window.confirm(`Delete the ${h.date} huddle? This can't be undone.`)) return;
+                  void removeHuddle({ adminId, huddleId: h._id })
+                    .then(() => { if (editingId === h._id) setEditingId(null); toast.success("Deleted."); })
+                    .catch((err: unknown) => toast.error(errorMessage(err, "Couldn't delete.")));
+                }}
+              >
+                🗑
+              </RowButton>
+            </span>
+          </div>
+          {editingId === h._id && <HuddleEditor adminId={adminId} huddle={h} />}
+        </PaperCard>
+      ))}
+      {huddles.length === 0 && (
+        <PaperCard size="row">
+          <span style={{ font: "var(--text-sub)", color: "var(--text-muted)" }}>No huddles yet — create the first one above.</span>
+        </PaperCard>
+      )}
+    </>
+  );
+}
+
+function Section({ label, hint, onSave, children }: {
+  label: string;
+  hint?: string;
   onSave: () => void;
   children: React.ReactNode;
 }) {
   return (
-    <Card className="rounded-3xl">
-      <CardHeader>
-        <CardTitle className="text-base">
-          {SECTION_EMOJI[section]} {SECTION_LABELS[section]}
-        </CardTitle>
-        {description && <CardDescription>{description}</CardDescription>}
-      </CardHeader>
-      <CardContent className="space-y-3">
-        {children}
-        <Button type="button" size="sm" className="rounded-2xl font-display font-semibold" onClick={onSave}>
-          Save {SECTION_LABELS[section].toLowerCase()}
-        </Button>
-      </CardContent>
-    </Card>
+    <div style={{ border: "var(--border-chip)", borderRadius: "var(--radius-row)", padding: 12, marginTop: 12, background: "var(--paper)" }}>
+      <div style={{ display: "flex", alignItems: "baseline", gap: 8 }}>
+        <SectionLabel on="question" style={{ fontSize: 11 }}>{label}</SectionLabel>
+        {hint && <span style={{ font: "var(--text-sub)", color: "var(--text-muted)" }}>{hint}</span>}
+      </div>
+      <div style={{ display: "flex", flexDirection: "column", gap: 8, marginTop: 9 }}>{children}</div>
+      <BoardButton size="sm" style={{ marginTop: 10 }} onClick={onSave}>SAVE</BoardButton>
+    </div>
   );
 }
 
-export function HuddleEditor({
-  adminId,
-  huddle,
-  roster,
-}: {
-  adminId: Id<"admins">;
-  huddle: Huddle;
-  roster: RosterEntry[];
-}) {
+export function HuddleEditor({ adminId, huddle }: { adminId: Id<"admins">; huddle: Huddle }) {
   const update = useMutation(api.huddles.update);
+  const roster = useQuery(api.admin.listEmployees, { adminId }) ?? [];
 
   const [question, setQuestion] = useState(huddle.icebreakerQuestion ?? "");
-  const [recognitions, setRecognitions] = useState<Recognition[]>(huddle.recognitions);
   const [recapNotes, setRecapNotes] = useState(huddle.numbers.recapNotes ?? "");
   const [kpis, setKpis] = useState<Kpi[]>(huddle.numbers.kpis);
   const [announcements, setAnnouncements] = useState<Announcement[]>(huddle.announcements);
   const [hasTraining, setHasTraining] = useState(!!huddle.training);
-  const [trainingKind, setTrainingKind] = useState<TrainingKind>(huddle.training?.kind ?? "activity");
-  const [trainingTitle, setTrainingTitle] = useState(huddle.training?.title ?? "");
-  const [trainingUrl, setTrainingUrl] = useState(huddle.training?.url ?? "");
-  const [trainingNotes, setTrainingNotes] = useState(huddle.training?.notes ?? "");
+  const [tKind, setTKind] = useState<TrainingKind>(huddle.training?.kind ?? "activity");
+  const [tTitle, setTTitle] = useState(huddle.training?.title ?? "");
+  const [tUrl, setTUrl] = useState(huddle.training?.url ?? "");
+  const [tNotes, setTNotes] = useState(huddle.training?.notes ?? "");
   const [groups, setGroups] = useState<Group[]>(huddle.training?.groups ?? []);
   const [assignments, setAssignments] = useState<Assignment[]>(huddle.assignments);
 
@@ -104,220 +161,114 @@ export function HuddleEditor({
   const activeRoster = roster.filter((r) => r.active);
 
   return (
-    <div className="space-y-3">
-      <SectionEditorCard
-        section="icebreaker"
-        description="Employees answer from their phones; answers stream onto the TV."
-        onSave={() => save({ icebreakerQuestion: question }, "Icebreaker")}
-      >
-        <Input
-          value={question}
-          onChange={(e) => setQuestion(e.target.value)}
-          placeholder="What 3 things would you want on a deserted island, and why?"
-        />
-      </SectionEditorCard>
+    <div>
+      <Section label="THE QUESTION" hint="the icebreaker — always first on the Board"
+        onSave={() => void save({ icebreakerQuestion: question }, "Question")}>
+        <TextField placeholder="What 3 things would you want on a deserted island?" value={question} onChange={setQuestion} />
+      </Section>
 
-      <SectionEditorCard
-        section="recognition"
-        description="Seed shout-outs here; employees can add their own from their phones."
-        onSave={() => save({ recognitions }, "Shout-outs")}
-      >
-        {recognitions.map((r, i) => (
-          <div key={i} className="flex items-start gap-2">
-            <div className="grid flex-1 grid-cols-2 gap-2">
-              <Input
-                value={r.to}
-                onChange={(e) => setRecognitions(rows => rows.map((x, j) => (j === i ? { ...x, to: e.target.value } : x)))}
-                placeholder="Who"
-              />
-              <Input
-                value={r.from ?? ""}
-                onChange={(e) => setRecognitions(rows => rows.map((x, j) => (j === i ? { ...x, from: e.target.value || undefined } : x)))}
-                placeholder="From (optional)"
-              />
-              <Input
-                className="col-span-2"
-                value={r.message}
-                onChange={(e) => setRecognitions(rows => rows.map((x, j) => (j === i ? { ...x, message: e.target.value } : x)))}
-                placeholder="For what?"
-              />
-            </div>
-            <RemoveRow onClick={() => setRecognitions(rows => rows.filter((_, j) => j !== i))} />
-          </div>
-        ))}
-        <AddRow label="Add shout-out" onClick={() => setRecognitions(rows => [...rows, { to: "", message: "" }])} />
-      </SectionEditorCard>
-
-      <SectionEditorCard
-        section="numbers"
-        description="Yesterday's results and today's goals — free text, any units."
-        onSave={() =>
-          save(
-            {
-              numbers: {
-                recapNotes: recapNotes.trim() || undefined,
-                kpis: kpis.filter((k) => k.label.trim()),
-              },
-            },
-            "Numbers",
-          )
-        }
-      >
+      <Section label="THE NUMBERS" hint="free text, any units"
+        onSave={() => void save({ numbers: { recapNotes: recapNotes.trim() || undefined, kpis: kpis.filter((k) => k.label.trim()) } }, "Numbers")}>
         {kpis.map((k, i) => (
-          <div key={i} className="flex items-center gap-2">
-            <Input
-              value={k.label}
-              onChange={(e) => setKpis(rows => rows.map((x, j) => (j === i ? { ...x, label: e.target.value } : x)))}
-              placeholder="KPI (Sales, UPT…)"
-            />
-            <Input
-              value={k.yesterday ?? ""}
-              onChange={(e) => setKpis(rows => rows.map((x, j) => (j === i ? { ...x, yesterday: e.target.value || undefined } : x)))}
-              placeholder="Yesterday"
-            />
-            <Input
-              value={k.goal ?? ""}
-              onChange={(e) => setKpis(rows => rows.map((x, j) => (j === i ? { ...x, goal: e.target.value || undefined } : x)))}
-              placeholder="Goal"
-            />
-            <RemoveRow onClick={() => setKpis(rows => rows.filter((_, j) => j !== i))} />
+          <div key={i} style={{ display: "flex", gap: 7 }}>
+            <TextField placeholder="KPI (Sales, UPT…)" value={k.label}
+              onChange={(v) => setKpis((rows) => rows.map((x, j) => (j === i ? { ...x, label: v } : x)))} />
+            <TextField placeholder="Yesterday" value={k.yesterday ?? ""}
+              onChange={(v) => setKpis((rows) => rows.map((x, j) => (j === i ? { ...x, yesterday: v || undefined } : x)))} />
+            <TextField placeholder="Goal" value={k.goal ?? ""}
+              onChange={(v) => setKpis((rows) => rows.map((x, j) => (j === i ? { ...x, goal: v || undefined } : x)))} />
+            <RowButton onClick={() => setKpis((rows) => rows.filter((_, j) => j !== i))}>✕</RowButton>
           </div>
         ))}
-        <AddRow label="Add KPI" onClick={() => setKpis(rows => [...rows, { label: "" }])} />
-        <div>
-          <Label htmlFor="recap">Recap notes</Label>
-          <textarea
-            id="recap"
-            value={recapNotes}
-            onChange={(e) => setRecapNotes(e.target.value)}
-            rows={2}
-            className={textareaClass}
-            placeholder="Great push on loyalty sign-ups yesterday…"
-          />
-        </div>
-      </SectionEditorCard>
+        <RowButton onClick={() => setKpis((rows) => [...rows, { label: "" }])}>+ KPI</RowButton>
+        <TextArea placeholder="Recap notes — “great push on loyalty sign-ups yesterday…”" rows={2} value={recapNotes} onChange={setRecapNotes} />
+      </Section>
 
-      <SectionEditorCard
-        section="announcements"
-        description="Parking, internships, promos — tag them so the cards read at a glance."
-        onSave={() => save({ announcements: announcements.filter((a) => a.title.trim()) }, "Announcements")}
-      >
+      <Section label="STUFF WORTH KNOWING" hint="tile letter + kicker + the playful one-liner"
+        onSave={() => void save({ announcements: announcements.filter((a) => a.title.trim()) }, "Announcements")}>
         {announcements.map((a, i) => (
-          <div key={i} className="flex items-start gap-2">
-            <div className="grid flex-1 gap-2">
-              <div className="flex gap-2">
-                <Input
-                  value={a.title}
-                  onChange={(e) => setAnnouncements(rows => rows.map((x, j) => (j === i ? { ...x, title: e.target.value } : x)))}
-                  placeholder="Title"
-                />
-                <select
-                  className={selectClass}
-                  value={a.tag ?? ""}
-                  onChange={(e) =>
-                    setAnnouncements(rows =>
-                      rows.map((x, j) =>
-                        j === i ? { ...x, tag: (e.target.value || undefined) as Announcement["tag"] } : x,
-                      ),
-                    )
-                  }
-                >
-                  <option value="">no tag</option>
-                  <option value="ops">store ops</option>
-                  <option value="career">careers</option>
-                  <option value="promo">promo</option>
-                </select>
-              </div>
-              <Input
-                value={a.body ?? ""}
-                onChange={(e) => setAnnouncements(rows => rows.map((x, j) => (j === i ? { ...x, body: e.target.value || undefined } : x)))}
-                placeholder="Details (optional)"
-              />
+          <div key={i} style={{ border: "var(--border-chip)", borderRadius: "var(--radius-field)", padding: 9, display: "flex", flexDirection: "column", gap: 7 }}>
+            <div style={{ display: "flex", gap: 7 }}>
+              <TextField placeholder="P" maxLength={1} style={{ width: 52, flex: "none", textAlign: "center" }} value={a.letter ?? ""}
+                onChange={(v) => setAnnouncements((rows) => rows.map((x, j) => (j === i ? { ...x, letter: v || undefined } : x)))} />
+              <select
+                style={selectStyle}
+                value={a.accent ?? ((i % 3) + 1)}
+                onChange={(e) =>
+                  setAnnouncements((rows) => rows.map((x, j) => (j === i ? { ...x, accent: Number(e.target.value) as 1 | 2 | 3 } : x)))
+                }
+              >
+                <option value={1}>accent 1</option>
+                <option value={2}>accent 2</option>
+                <option value={3}>accent 3</option>
+              </select>
+              <TextField placeholder="Kicker (STORE CONTEST, FACILITIES…)" value={a.tag ?? ""}
+                onChange={(v) => setAnnouncements((rows) => rows.map((x, j) => (j === i ? { ...x, tag: v || undefined } : x)))} />
+              <RowButton onClick={() => setAnnouncements((rows) => rows.filter((_, j) => j !== i))}>✕</RowButton>
             </div>
-            <RemoveRow onClick={() => setAnnouncements(rows => rows.filter((_, j) => j !== i))} />
+            <TextField placeholder="Title — “Lot B closed Thu–Fri”" value={a.title}
+              onChange={(v) => setAnnouncements((rows) => rows.map((x, j) => (j === i ? { ...x, title: v } : x)))} />
+            <TextField placeholder="One-liner — “street parking, you'll survive”" value={a.sub ?? ""}
+              onChange={(v) => setAnnouncements((rows) => rows.map((x, j) => (j === i ? { ...x, sub: v || undefined } : x)))} />
+            <TextArea placeholder="The details (opens in the modal)" rows={2} value={a.body ?? ""}
+              onChange={(v) => setAnnouncements((rows) => rows.map((x, j) => (j === i ? { ...x, body: v || undefined } : x)))} />
           </div>
         ))}
-        <AddRow label="Add announcement" onClick={() => setAnnouncements(rows => [...rows, { title: "" }])} />
-      </SectionEditorCard>
+        <RowButton onClick={() => setAnnouncements((rows) => [...rows, { title: "" }])}>+ ANNOUNCEMENT</RowButton>
+      </Section>
 
-      <SectionEditorCard
-        section="training"
-        description="Link a video/slides/PDF/Kahoot, or describe an activity. Add groups to split the team."
+      <Section label="TRAINING TIME" hint="link a video / slides / PDF / Kahoot, or describe an activity"
         onSave={() =>
-          save(
+          void save(
             {
-              training: hasTraining && trainingTitle.trim()
+              training: hasTraining && tTitle.trim()
                 ? {
-                    kind: trainingKind,
-                    title: trainingTitle.trim(),
-                    url: trainingUrl.trim() || undefined,
-                    notes: trainingNotes.trim() || undefined,
-                    groups: groups
-                      .filter((g) => g.name.trim())
-                      .map((g) => ({ name: g.name.trim(), members: g.members.filter(Boolean) })),
+                    kind: tKind,
+                    title: tTitle.trim(),
+                    url: tUrl.trim() || undefined,
+                    notes: tNotes.trim() || undefined,
+                    groups: groups.filter((g) => g.name.trim()).map((g) => ({ name: g.name.trim(), members: g.members.filter(Boolean) })),
                   }
                 : null,
             },
             "Training",
           )
-        }
-      >
-        <label className="flex items-center gap-2 text-sm font-semibold">
+        }>
+        <label style={{ display: "flex", alignItems: "center", gap: 7, font: "var(--text-sub)", fontSize: 13 }}>
           <input type="checkbox" checked={hasTraining} onChange={(e) => setHasTraining(e.target.checked)} />
-          Training today
+          training today
         </label>
         {hasTraining && (
           <>
-            <div className="flex gap-2">
-              <select className={selectClass} value={trainingKind} onChange={(e) => setTrainingKind(e.target.value as TrainingKind)}>
+            <div style={{ display: "flex", gap: 7 }}>
+              <select style={selectStyle} value={tKind} onChange={(e) => setTKind(e.target.value as TrainingKind)}>
                 <option value="video">video</option>
                 <option value="slides">slides</option>
                 <option value="pdf">pdf</option>
                 <option value="kahoot">kahoot</option>
                 <option value="activity">activity</option>
               </select>
-              <Input value={trainingTitle} onChange={(e) => setTrainingTitle(e.target.value)} placeholder="Title" />
+              <TextField placeholder="Title" value={tTitle} onChange={setTTitle} />
             </div>
-            <Input value={trainingUrl} onChange={(e) => setTrainingUrl(e.target.value)} placeholder="Link (optional — video, slides, Kahoot…)" />
-            <textarea
-              value={trainingNotes}
-              onChange={(e) => setTrainingNotes(e.target.value)}
-              rows={2}
-              className={textareaClass}
-              placeholder="Notes (optional)"
-            />
+            <TextField placeholder="Link (optional)" value={tUrl} onChange={setTUrl} />
+            <TextArea placeholder="Notes (optional)" rows={2} value={tNotes} onChange={setTNotes} />
             {groups.map((g, i) => (
-              <div key={i} className="flex items-center gap-2">
-                <Input
-                  className="max-w-40"
-                  value={g.name}
-                  onChange={(e) => setGroups(rows => rows.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))}
-                  placeholder="Group name"
-                />
-                <Input
-                  value={g.members.join(", ")}
-                  onChange={(e) =>
-                    setGroups(rows =>
-                      rows.map((x, j) =>
-                        j === i ? { ...x, members: e.target.value.split(",").map((s) => s.trim()) } : x,
-                      ),
-                    )
-                  }
-                  placeholder="Members, comma-separated"
-                />
-                <RemoveRow onClick={() => setGroups(rows => rows.filter((_, j) => j !== i))} />
+              <div key={i} style={{ display: "flex", gap: 7 }}>
+                <TextField placeholder="Group name" style={{ maxWidth: 150 }} value={g.name}
+                  onChange={(v) => setGroups((rows) => rows.map((x, j) => (j === i ? { ...x, name: v } : x)))} />
+                <TextField placeholder="Members, comma-separated" value={g.members.join(", ")}
+                  onChange={(v) => setGroups((rows) => rows.map((x, j) => (j === i ? { ...x, members: v.split(",").map((s) => s.trim()) } : x)))} />
+                <RowButton onClick={() => setGroups((rows) => rows.filter((_, j) => j !== i))}>✕</RowButton>
               </div>
             ))}
-            <AddRow label="Add group" onClick={() => setGroups(rows => [...rows, { name: `Group ${groups.length + 1}`, members: [] }])} />
+            <RowButton onClick={() => setGroups((rows) => [...rows, { name: `Group ${groups.length + 1}`, members: [] }])}>+ GROUP</RowButton>
           </>
         )}
-      </SectionEditorCard>
+      </Section>
 
-      <SectionEditorCard
-        section="assignments"
-        description="Pick from the roster (their phone highlights their row) or type any name."
+      <Section label="ZONES & BREAKS" hint="pick from the roster so their phone flags “that's you”"
         onSave={() =>
-          save(
+          void save(
             {
               assignments: assignments
                 .filter((a) => a.name.trim() && a.zone.trim())
@@ -325,71 +276,40 @@ export function HuddleEditor({
             },
             "Zones & breaks",
           )
-        }
-      >
+        }>
         {assignments.map((a, i) => (
-          <div key={i} className="flex items-center gap-2">
+          <div key={i} style={{ display: "flex", gap: 7, alignItems: "center", flexWrap: "wrap" }}>
             <select
-              className={`${selectClass} max-w-36`}
+              style={{ ...selectStyle, maxWidth: 150 }}
               value={a.employeeCode ?? ""}
               onChange={(e) => {
                 const code = e.target.value || undefined;
                 const emp = activeRoster.find((r) => r.employeeCode === code);
-                setAssignments(rows =>
+                setAssignments((rows) =>
                   rows.map((x, j) =>
-                    j === i
-                      ? { ...x, employeeCode: code, name: emp ? `${emp.firstName} ${emp.lastName}` : x.name }
-                      : x,
+                    j === i ? { ...x, employeeCode: code, name: emp ? `${emp.firstName} ${emp.lastName}` : x.name } : x,
                   ),
                 );
               }}
             >
               <option value="">custom…</option>
               {activeRoster.map((r) => (
-                <option key={r.employeeId} value={r.employeeCode}>
-                  {r.firstName} {r.lastName}
-                </option>
+                <option key={r.employeeId} value={r.employeeCode}>{r.firstName} {r.lastName}</option>
               ))}
             </select>
             {!a.employeeCode && (
-              <Input
-                value={a.name}
-                onChange={(e) => setAssignments(rows => rows.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))}
-                placeholder="Name"
-              />
+              <TextField placeholder="Name" style={{ maxWidth: 130 }} value={a.name}
+                onChange={(v) => setAssignments((rows) => rows.map((x, j) => (j === i ? { ...x, name: v } : x)))} />
             )}
-            <Input
-              value={a.zone}
-              onChange={(e) => setAssignments(rows => rows.map((x, j) => (j === i ? { ...x, zone: e.target.value } : x)))}
-              placeholder="Zone"
-            />
-            <Input
-              className="max-w-28"
-              value={a.breakTime ?? ""}
-              onChange={(e) => setAssignments(rows => rows.map((x, j) => (j === i ? { ...x, breakTime: e.target.value } : x)))}
-              placeholder="Break"
-            />
-            <RemoveRow onClick={() => setAssignments(rows => rows.filter((_, j) => j !== i))} />
+            <TextField placeholder="Zone" style={{ flex: 1, minWidth: 100 }} value={a.zone}
+              onChange={(v) => setAssignments((rows) => rows.map((x, j) => (j === i ? { ...x, zone: v } : x)))} />
+            <TextField placeholder="Break" style={{ maxWidth: 90 }} value={a.breakTime ?? ""}
+              onChange={(v) => setAssignments((rows) => rows.map((x, j) => (j === i ? { ...x, breakTime: v } : x)))} />
+            <RowButton onClick={() => setAssignments((rows) => rows.filter((_, j) => j !== i))}>✕</RowButton>
           </div>
         ))}
-        <AddRow label="Add row" onClick={() => setAssignments(rows => [...rows, { name: "", zone: "" }])} />
-      </SectionEditorCard>
+        <RowButton onClick={() => setAssignments((rows) => [...rows, { name: "", zone: "" }])}>+ ROW</RowButton>
+      </Section>
     </div>
-  );
-}
-
-function AddRow({ label, onClick }: { label: string; onClick: () => void }) {
-  return (
-    <Button type="button" variant="outline" size="sm" className="rounded-2xl" onClick={onClick}>
-      <Plus className="mr-1 size-4" /> {label}
-    </Button>
-  );
-}
-
-function RemoveRow({ onClick }: { onClick: () => void }) {
-  return (
-    <Button type="button" variant="ghost" size="icon" aria-label="Remove row" className="shrink-0 rounded-2xl" onClick={onClick}>
-      <Trash2 className="size-4" />
-    </Button>
   );
 }

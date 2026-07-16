@@ -15,12 +15,15 @@ export const SECTION_IDS = [
 
 export type SectionId = (typeof SECTION_IDS)[number];
 
+// The Board voice: section headers are the personality carriers.
+// (The icebreaker label is weekday-dependent — "TUESDAY'S QUESTION" — so
+// UIs build it from the huddle date; this is the fallback wording.)
 export const SECTION_LABELS: Record<SectionId, string> = {
-  icebreaker: "Icebreaker",
-  recognition: "Shout-outs",
-  numbers: "Numbers & goals",
-  announcements: "Announcements",
-  training: "Training",
+  icebreaker: "Today's question",
+  recognition: "Humans being great",
+  numbers: "The numbers",
+  announcements: "Stuff worth knowing",
+  training: "Training time",
   assignments: "Zones & breaks",
 };
 
@@ -42,14 +45,6 @@ export const sectionIdValidator = v.union(
   v.literal("assignments"),
 );
 
-// A shout-out. `from` is empty for manager-entered recognition and carries
-// the sender's name when an employee submits one from their phone.
-export const recognitionValidator = v.object({
-  to: v.string(),
-  from: v.optional(v.string()),
-  message: v.string(),
-});
-
 // One KPI line: yesterday's actual and today's goal are free text so
 // managers can write "$12.4k", "38 UPT", "4.6★" without unit fights.
 export const kpiValidator = v.object({
@@ -63,12 +58,18 @@ export const numbersValidator = v.object({
   kpis: v.array(kpiValidator),
 });
 
-// tag drives the badge on the card: ops = store logistics (parking, busy
-// days), career = internships/postings, promo = customer promotions.
+// Announcement per The Board: a letter-tile row that opens a detail modal.
+// `tag` is a free-text kicker in the design's voice ("STORE CONTEST",
+// "FACILITIES", "OPPORTUNITY"); `sub` is the playful one-liner on the row
+// ("street parking, you'll survive"); `letter`/`accent` style the tile
+// (letter defaults to the title's first character in the UI).
 export const announcementValidator = v.object({
   title: v.string(),
+  sub: v.optional(v.string()),
   body: v.optional(v.string()),
-  tag: v.optional(v.union(v.literal("ops"), v.literal("career"), v.literal("promo"))),
+  tag: v.optional(v.string()),
+  letter: v.optional(v.string()),
+  accent: v.optional(v.union(v.literal(1), v.literal(2), v.literal(3))),
 });
 
 export const trainingGroupValidator = v.object({
