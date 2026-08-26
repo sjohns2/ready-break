@@ -50,7 +50,7 @@ export default function TriviaPage() {
   if (!live) {
     return shell(
       <>
-        <SectionLabel>HUDDLE TRIVIA</SectionLabel>
+        <SectionLabel as="h1">HUDDLE TRIVIA</SectionLabel>
         <PaperCard style={{ marginTop: 14, textAlign: "center" }}>
           <div style={{ fontSize: 30 }}>🧠</div>
           <div style={{ font: "var(--text-title)", marginTop: 6 }}>No game running right now.</div>
@@ -90,7 +90,7 @@ export default function TriviaPage() {
   return shell(
     <>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-        <SectionLabel>HUDDLE TRIVIA</SectionLabel>
+        <SectionLabel as="h1">HUDDLE TRIVIA</SectionLabel>
         <Badge variant="pill">Q{live.questionIndex + 1} of {live.questionCount}</Badge>
       </div>
       <div style={{ font: "var(--text-question)", color: "var(--text-on-scene)", margin: "12px 0 12px" }}>
@@ -110,7 +110,7 @@ export default function TriviaPage() {
         ))}
       </div>
       {revealed && (
-        <div style={{ font: "var(--text-title)", color: "var(--text-on-scene)", marginTop: 12, textAlign: "center" }}>
+        <div aria-live="polite" style={{ font: "var(--text-title)", color: "var(--text-on-scene)", marginTop: 12, textAlign: "center" }}>
           {gotIt ? "Nailed it 🎉 +1 streak" : myPick != null ? "Ooof — streak reset 💔" : "Time! No pick this round 😴"}
         </div>
       )}

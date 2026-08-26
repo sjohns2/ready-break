@@ -124,11 +124,11 @@ export function Roster({ adminId }: { adminId: Id<"admins"> }) {
         <div style={{ display: "flex", flexDirection: "column", marginTop: 8 }}>
           {employees.map((emp, i) => (
             <div key={emp.employeeId} style={{
-              display: "flex", alignItems: "center", gap: 8, padding: "8px 0",
+              display: "flex", alignItems: "center", gap: 8, padding: "8px 0", flexWrap: "wrap",
               borderTop: i === 0 ? "none" : "var(--border-chip)",
               opacity: emp.active ? 1 : 0.55,
             }}>
-              <span style={{ font: "var(--text-title)", flex: 1, minWidth: 0 }}>
+              <span style={{ font: "var(--text-title)", flex: 1, minWidth: 140 }}>
                 {emp.firstName} {emp.lastName}{" "}
                 <span style={{ font: "var(--text-sub)", color: "var(--text-muted)" }}>({emp.employeeCode})</span>
               </span>

@@ -90,15 +90,23 @@ export function ThemeSwitcher({ style }: { style?: CSSProperties }) {
   if (!mounted) return null;
   const active = BOARD_THEMES.some((t) => t.id === theme) ? theme : "aurora";
   return (
-    <div style={{ display: "flex", gap: 6, ...style }}>
+    <div role="group" aria-label="Theme" style={{ display: "flex", gap: 6, ...style }}>
       {BOARD_THEMES.map((t) => (
-        <span key={t.id} onClick={() => setTheme(t.id)} style={{
-          font: "var(--text-badge)", fontFamily: "var(--font-display)", textTransform: "uppercase", cursor: "pointer",
-          padding: "4px 10px", borderRadius: "var(--radius-pill)",
-          background: active === t.id ? "var(--paper)" : "rgba(255,255,255,0.1)",
-          color: active === t.id ? "var(--ink-on-paper)" : "var(--text-on-scene)",
-          border: active === t.id ? "var(--border-chip)" : "1.5px solid rgba(255,255,255,0.3)",
-        }}>{t.label}</span>
+        <button
+          key={t.id}
+          type="button"
+          onClick={() => setTheme(t.id)}
+          aria-pressed={active === t.id}
+          style={{
+            font: "var(--text-badge)", fontFamily: "var(--font-display)", textTransform: "uppercase", cursor: "pointer",
+            padding: "6px 12px", borderRadius: "var(--radius-pill)",
+            background: active === t.id ? "var(--paper)" : "rgba(255,255,255,0.1)",
+            color: active === t.id ? "var(--ink-on-paper)" : "var(--text-on-scene)",
+            border: active === t.id ? "var(--border-chip)" : "1.5px solid rgba(255,255,255,0.3)",
+          }}
+        >
+          {t.label}
+        </button>
       ))}
     </div>
   );

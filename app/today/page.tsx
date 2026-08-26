@@ -56,6 +56,7 @@ export default function TodayPage() {
   const [composerOpen, setComposerOpen] = useState(false);
   const [soTo, setSoTo] = useState("");
   const [soMsg, setSoMsg] = useState("");
+  const [soSending, setSoSending] = useState(false);
 
   useEffect(() => {
     if (employeeId && employee === null) {
@@ -78,7 +79,10 @@ export default function TodayPage() {
   const pastHuddles = (archive ?? []).filter((h) => h.date !== today);
 
   async function sendShoutout() {
-    if (!soTo.trim() || !soMsg.trim() || !today) return;
+    // The busy guard matters: a double-tap would file the shout-out twice
+    // into the approvals queue.
+    if (!soTo.trim() || !soMsg.trim() || !today || soSending) return;
+    setSoSending(true);
     try {
       await submitShoutout({ employeeId: employee!._id, to: soTo, message: soMsg, date: today });
       toast.success("Sent! A manager gives it the nod before it hits the Board 👍");
@@ -87,12 +91,15 @@ export default function TodayPage() {
       setSoMsg("");
     } catch (err: unknown) {
       toast.error(errorMessage(err, "Couldn't send it."));
+    } finally {
+      setSoSending(false);
     }
   }
 
   return (
     <AppScene>
       <main style={{ maxWidth: 390, margin: "0 auto", minHeight: "100vh", padding: "14px 18px 32px" }}>
+        <h1 className="sr-only">Ready? Break! — today&apos;s huddle</h1>
         {/* Header */}
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
           <Wordmark />
@@ -124,7 +131,7 @@ export default function TodayPage() {
         )}
 
         {/* Shout-outs */}
-        <SectionLabel style={{ margin: "18px 0 9px" }}>HUMANS BEING GREAT</SectionLabel>
+        <SectionLabel as="h2" style={{ margin: "18px 0 9px" }}>HUMANS BEING GREAT</SectionLabel>
         <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
           {shoutouts.map((s) => {
             const clapped = s.clappedBy.includes(employee._id);
@@ -136,14 +143,17 @@ export default function TodayPage() {
                   <span style={{ font: "var(--text-sub)", opacity: 0.85 }}>from {s.from}</span>
                   <SlabChip
                     inverted
-                    style={{ marginLeft: "auto", cursor: clapped ? "default" : "pointer", opacity: clapped ? 0.8 : 1 }}
+                    style={{ marginLeft: "auto" }}
+                    disabled={clapped}
+                    ariaPressed={clapped}
+                    ariaLabel={clapped ? `You clapped for ${s.to}` : `Clap for ${s.to}`}
                     onClick={
                       clapped
                         ? undefined
                         : () => void clap({ employeeId: employee._id, shoutoutId: s.shoutoutId }).catch(() => {})
                     }
                   >
-                    👏 {s.claps}
+                    👏 {s.claps}{clapped ? " ✓" : ""}
                   </SlabChip>
                 </div>
               </Slab>
@@ -188,7 +198,7 @@ export default function TodayPage() {
         {/* Archive */}
         {pastHuddles.length > 0 && (
           <>
-            <SectionLabel style={{ margin: "18px 0 9px" }}>MISSED A DAY?</SectionLabel>
+            <SectionLabel as="h2" style={{ margin: "18px 0 9px" }}>MISSED A DAY?</SectionLabel>
             <div style={{ display: "flex", flexDirection: "column", gap: 9 }}>
               {pastHuddles.map((h) => (
                 <Link key={h.huddleId} href={`/huddle/${h.huddleId}`} style={{ textDecoration: "none" }}>
@@ -210,15 +220,16 @@ export default function TodayPage() {
 
         {/* Sign out */}
         <div style={{ marginTop: 24, textAlign: "center" }}>
-          <span
+          <button
+            type="button"
             onClick={() => {
               localStorage.removeItem("employeeId");
               router.replace("/");
             }}
-            style={{ font: "var(--text-sub)", color: "var(--text-section)", textDecoration: "underline", cursor: "pointer" }}
+            style={{ font: "var(--text-sub)", fontFamily: "var(--font-display)", color: "var(--text-section)", textDecoration: "underline", cursor: "pointer", background: "none", border: "none", padding: "8px 12px" }}
           >
             sign out
-          </span>
+          </button>
         </div>
 
         {/* Shout-out composer */}
@@ -228,12 +239,12 @@ export default function TodayPage() {
               style={{ display: "flex", flexDirection: "column", gap: 9 }}
               onSubmit={(e) => { e.preventDefault(); void sendShoutout(); }}
             >
-              <TextField placeholder="Teammate's name" value={soTo} onChange={setSoTo} required />
-              <TextField placeholder="What did they do? (quoted verbatim)" value={soMsg} onChange={setSoMsg} maxLength={280} required />
+              <TextField placeholder="Teammate's name" ariaLabel="Who are you shouting out?" value={soTo} onChange={setSoTo} required />
+              <TextField placeholder="What did they do? (quoted verbatim)" ariaLabel="What did they do?" value={soMsg} onChange={setSoMsg} maxLength={280} required />
               <div style={{ font: "var(--text-sub)", color: "var(--text-muted)" }}>
                 A manager approves it before it hits the Board.
               </div>
-              <BoardButton type="submit">SEND</BoardButton>
+              <BoardButton type="submit" disabled={soSending}>SEND</BoardButton>
             </form>
           </BoardModal>
         )}

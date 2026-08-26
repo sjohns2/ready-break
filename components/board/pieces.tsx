@@ -56,9 +56,23 @@ export function PaperCard({
   const [hover, setHover] = useState(false);
   const isHero = size === "hero";
   const lift = interactive && hover;
+  const clickable = !!onClick;
   return (
     <div
       onClick={onClick}
+      // Clickable pieces are keyboard pieces: tab to them, Enter/Space presses.
+      role={clickable ? "button" : undefined}
+      tabIndex={clickable ? 0 : undefined}
+      onKeyDown={
+        clickable
+          ? (e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                onClick?.();
+              }
+            }
+          : undefined
+      }
       onPointerEnter={() => setHover(true)}
       onPointerLeave={() => setHover(false)}
       style={{
@@ -71,7 +85,7 @@ export function PaperCard({
         transform: lift ? "translate(-1px, -1px)" : "none",
         transition: "transform 150ms ease-out, box-shadow 150ms ease-out",
         padding: isHero ? "16px" : "11px 13px",
-        cursor: interactive ? "pointer" : "default",
+        cursor: interactive || clickable ? "pointer" : "default",
         color: "var(--ink-on-paper)",
         fontFamily: "var(--font-display)",
         ...style,
@@ -87,17 +101,24 @@ export function TileDots({
   total,
   filled,
   showCount = true,
+  label,
   style,
 }: {
   total: number;
   filled: number;
   showCount?: boolean;
+  /** Screen-reader description; defaults to "X of Y". */
+  label?: string;
   style?: CSSProperties;
 }) {
   return (
-    <div style={{ display: "flex", alignItems: "center", gap: 4, flexWrap: "wrap", ...style }}>
+    <div
+      role="img"
+      aria-label={label ?? `${filled} of ${total}`}
+      style={{ display: "flex", alignItems: "center", gap: 4, flexWrap: "wrap", ...style }}
+    >
       {Array.from({ length: total }).map((_, i) => (
-        <span key={i} style={{
+        <span key={i} aria-hidden="true" style={{
           width: 11, height: 11, borderRadius: 3,
           background: i < filled ? "var(--dots)" : "var(--paper)",
           border: "var(--border-chip)",
@@ -105,7 +126,7 @@ export function TileDots({
         }} />
       ))}
       {showCount && (
-        <span style={{ font: "var(--text-badge)", fontFamily: "var(--font-display)", color: "var(--text-muted)", marginLeft: 4 }}>
+        <span aria-hidden="true" style={{ font: "var(--text-badge)", fontFamily: "var(--font-display)", color: "var(--text-muted)", marginLeft: 4, fontVariantNumeric: "tabular-nums" }}>
           {filled}/{total}
         </span>
       )}
@@ -135,6 +156,18 @@ export function AnnouncementRow({
   return (
     <div
       onClick={onClick}
+      role={onClick ? "button" : undefined}
+      tabIndex={onClick ? 0 : undefined}
+      onKeyDown={
+        onClick
+          ? (e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                onClick();
+              }
+            }
+          : undefined
+      }
       onPointerEnter={() => setHover(true)}
       onPointerLeave={() => setHover(false)}
       style={{
@@ -188,37 +221,58 @@ export function Slab({
   );
 }
 
-/** Attribution chip inside a social slab ("MIA K."). */
+/** Attribution chip inside a social slab ("MIA K."). Clickable chips (the
+    clap) render as real buttons with a finger-sized hit area. */
 export function SlabChip({
   children,
   inverted = false,
   style,
   onClick,
+  ariaLabel,
+  ariaPressed,
+  disabled = false,
 }: {
   children: ReactNode;
   inverted?: boolean;
   style?: CSSProperties;
   onClick?: () => void;
+  ariaLabel?: string;
+  ariaPressed?: boolean;
+  disabled?: boolean;
 }) {
-  return (
-    <span
-      onClick={onClick}
-      style={{
-        display: "inline-flex", alignItems: "center", gap: 4,
-        font: "var(--text-badge)", fontFamily: "var(--font-display)",
-        textTransform: "uppercase",
-        background: inverted ? "var(--slab-social-chip-bg)" : "var(--paper)",
-        color: inverted ? "var(--slab-social-chip-text)" : "var(--ink-on-paper)",
-        border: "var(--border-chip)",
-        borderRadius: inverted ? "var(--radius-pill)" : "var(--radius-tile-sm)",
-        padding: inverted ? "3px 9px" : "2px 8px",
-        cursor: onClick ? "pointer" : undefined,
-        ...style,
-      }}
-    >
-      {children}
-    </span>
-  );
+  const shared: CSSProperties = {
+    display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 4,
+    font: "var(--text-badge)", fontFamily: "var(--font-display)",
+    textTransform: "uppercase",
+    background: inverted ? "var(--slab-social-chip-bg)" : "var(--paper)",
+    color: inverted ? "var(--slab-social-chip-text)" : "var(--ink-on-paper)",
+    border: "var(--border-chip)",
+    borderRadius: inverted ? "var(--radius-pill)" : "var(--radius-tile-sm)",
+    padding: inverted ? "3px 9px" : "2px 8px",
+    ...style,
+  };
+  if (onClick || disabled) {
+    return (
+      <button
+        type="button"
+        onClick={onClick}
+        disabled={disabled}
+        aria-label={ariaLabel}
+        aria-pressed={ariaPressed}
+        style={{
+          ...shared,
+          // Same visual chip, but a tappable one gets a real hit area.
+          minHeight: 36,
+          padding: inverted ? "6px 13px" : "6px 12px",
+          cursor: disabled ? "default" : "pointer",
+          opacity: disabled ? 0.8 : 1,
+        }}
+      >
+        {children}
+      </button>
+    );
+  }
+  return <span style={shared}>{children}</span>;
 }
 
 /** Manager-approved recognition card: avatar tile, name, award badge, verbatim quote, attribution, claps. */
@@ -279,12 +333,15 @@ export function ShoutoutCard({
         </span>
         {claps != null && (
           <button
+            type="button"
             onClick={onClap}
+            aria-label={`Clap for ${name} (${claps} claps)`}
             onPointerDown={() => onClap && setPressed(true)}
             onPointerUp={() => setPressed(false)}
             onPointerLeave={() => setPressed(false)}
             style={{
               marginLeft: "auto",
+              minHeight: 36,
               display: "inline-flex", alignItems: "center", gap: 4,
               font: "var(--text-badge)", fontFamily: "var(--font-display)",
               background: "var(--paper-2)",

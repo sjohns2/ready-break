@@ -5,8 +5,9 @@
 // Approvals (shout-out queue), Trivia (build + drive the game), Roster, and
 // QR & screen. Auth model unchanged: username + password, bearer adminId.
 
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useMutation, useQuery } from "convex/react";
 import { toast } from "sonner";
 import { api } from "../../convex/_generated/api";
@@ -33,6 +34,7 @@ import { weekdayOf } from "@/components/HuddleBoard";
 
 type Session = { adminId: Id<"admins">; displayName: string };
 type Tab = "today" | "board" | "approvals" | "trivia" | "roster" | "screen";
+const TABS: Tab[] = ["today", "board", "approvals", "trivia", "roster", "screen"];
 
 function readSession(): Session | null {
   const id = window.localStorage.getItem("adminId");
@@ -42,6 +44,23 @@ function readSession(): Session | null {
 }
 
 export default function AdminPage() {
+  // Suspense keeps Next happy about useSearchParams (tab deep-linking).
+  return (
+    <Suspense
+      fallback={
+        <AppScene>
+          <main style={{ minHeight: "100vh", display: "grid", placeItems: "center" }}>
+            <span style={{ font: "var(--text-sub)", color: "var(--text-on-scene)" }}>Loading…</span>
+          </main>
+        </AppScene>
+      }
+    >
+      <AdminPageContent />
+    </Suspense>
+  );
+}
+
+function AdminPageContent() {
   const [session, setSession] = useState<Session | null>(null);
   const [hydrated, setHydrated] = useState(false);
   useEffect(() => {
@@ -111,9 +130,9 @@ function LoginForm({ onLogin }: { onLogin: (s: Session) => void }) {
             </div>
           )}
           <form style={{ display: "flex", flexDirection: "column", gap: 10, marginTop: 12 }} onSubmit={handleSubmit}>
-            <TextField placeholder="Username" value={username} onChange={setUsername} required />
-            <TextField placeholder="Password" type="password" value={password} onChange={setPassword} required />
-            <BoardButton type="submit" disabled={busy}>{busy ? "…" : "LOG IN"}</BoardButton>
+            <TextField placeholder="Username" ariaLabel="Username" name="username" autoComplete="username" spellCheck={false} value={username} onChange={setUsername} required />
+            <TextField placeholder="Password" ariaLabel="Password" name="password" type="password" autoComplete="current-password" value={password} onChange={setPassword} required />
+            <BoardButton type="submit" disabled={busy}>{busy ? "Logging in…" : "LOG IN"}</BoardButton>
           </form>
         </PaperCard>
       </main>
@@ -128,30 +147,41 @@ function NavItem({ children, active, count, onClick }: {
   onClick?: () => void;
 }) {
   return (
-    <div
+    <button
+      type="button"
       onClick={onClick}
+      aria-current={active ? "page" : undefined}
       style={{
         display: "flex", alignItems: "center", gap: 8,
-        font: "var(--text-title)", color: active ? "var(--ink-on-paper)" : "var(--text-muted)",
+        font: "var(--text-title)", fontFamily: "var(--font-display)",
+        color: active ? "var(--ink-on-paper)" : "var(--text-muted)",
         background: active ? "var(--paper-2)" : "transparent",
         border: active ? "var(--border-chip)" : "2px solid transparent",
         borderRadius: "var(--radius-row)", padding: "7px 10px",
-        cursor: "pointer",
+        cursor: "pointer", textAlign: "left",
       }}
     >
       <span style={{ flex: 1 }}>{children}</span>
       {count != null && count > 0 && <Badge variant="new">{count}</Badge>}
-    </div>
+    </button>
   );
 }
 
 function Panel({ session, onLogout }: { session: Session; onLogout: () => void }) {
-  const [tab, setTab] = useState<Tab>("today");
+  // The active tab lives in the URL (?tab=approvals) so it survives refresh,
+  // works with the back button, and can be deep-linked or bookmarked.
+  const router = useRouter();
+  const params = useSearchParams();
+  const fromUrl = params.get("tab") as Tab | null;
+  const tab: Tab = fromUrl && TABS.includes(fromUrl) ? fromUrl : "today";
+  const setTab = (t: Tab) =>
+    router.replace(t === "today" ? "/admin" : `/admin?tab=${t}`, { scroll: false });
   const pending = useQuery(api.shoutouts.listPending, { adminId: session.adminId }) ?? [];
 
   return (
     <AppScene>
       <main style={{ maxWidth: 980, margin: "0 auto", padding: 18, display: "flex", flexDirection: "column", gap: 12, minHeight: "100vh", boxSizing: "border-box" }}>
+        <h1 className="sr-only">Ready? Break! manager panel</h1>
         {/* Header */}
         <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
           <Wordmark />
@@ -160,22 +190,23 @@ function Panel({ session, onLogout }: { session: Session; onLogout: () => void }
             <Link href="/display" target="_blank" style={{ textDecoration: "none" }}>
               <Badge variant="pill">📺 OPEN TV</Badge>
             </Link>
-            <span onClick={onLogout} style={{ cursor: "pointer" }}>
+            <button type="button" onClick={onLogout} style={{ cursor: "pointer", background: "none", border: "none", padding: 0 }}>
               <Badge variant="pill">LOG OUT</Badge>
-            </span>
+            </button>
           </span>
         </div>
 
-        <div style={{ display: "flex", gap: 12, flex: 1, alignItems: "flex-start" }}>
-          {/* Sidebar */}
-          <PaperCard style={{ width: 172, flex: "none", display: "flex", flexDirection: "column", gap: 4, padding: "12px 10px", position: "sticky", top: 18 }}>
+        {/* Sidebar desk on wide screens; wraps to a chip row on phones so the
+            TV remote works one-handed in the break room (see globals.css). */}
+        <div className="admin-shell">
+          <nav className="admin-nav" aria-label="Manager panel sections">
             <NavItem active={tab === "today"} onClick={() => setTab("today")}>▶ Today</NavItem>
             <NavItem active={tab === "board"} onClick={() => setTab("board")}>📌 Board</NavItem>
             <NavItem active={tab === "approvals"} count={pending.length} onClick={() => setTab("approvals")}>🎖️ Approvals</NavItem>
             <NavItem active={tab === "trivia"} onClick={() => setTab("trivia")}>🧠 Trivia</NavItem>
             <NavItem active={tab === "roster"} onClick={() => setTab("roster")}>👥 Roster</NavItem>
             <NavItem active={tab === "screen"} onClick={() => setTab("screen")}>⚙️ QR &amp; screen</NavItem>
-          </PaperCard>
+          </nav>
 
           {/* Main */}
           <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 12 }}>

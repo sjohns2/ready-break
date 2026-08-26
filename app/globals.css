@@ -193,6 +193,96 @@
     color: var(--text-muted);
     opacity: 1;
   }
+
+  /* Keyboard focus: one visible ring for every interactive piece. The ring
+     uses the theme's dot accent so it reads on scene and paper alike. */
+  button:focus-visible,
+  [role="button"]:focus-visible,
+  a:focus-visible,
+  input:focus-visible,
+  textarea:focus-visible,
+  select:focus-visible,
+  [tabindex]:focus-visible {
+    outline: 3px solid var(--dots);
+    outline-offset: 2px;
+  }
+
+  /* Phones: no double-tap-zoom delay (trivia lock-ins are timing-sensitive),
+     and no gray tap flash over the press animation. */
+  button,
+  [role="button"],
+  a,
+  input,
+  select,
+  textarea,
+  label {
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  /* The game-piece motion (presses, lifts, tile fills) is decorative —
+     freeze it for people who ask for reduced motion. */
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      transition-duration: 0.01ms !important;
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+    }
+  }
+}
+
+/* Dark scenes get dark browser chrome (scrollbars, form accents); the beach
+   is a light scene. Paper inputs set explicit colors, so this is safe. */
+:root,
+[data-theme="aurora"],
+[data-theme="starry-night"] {
+  color-scheme: dark;
+}
+[data-theme="sunny-beach"] {
+  color-scheme: light;
+}
+
+/* Manager panel shell: sidebar desk on wide screens, chip row on phones —
+   the manager drives the huddle TV from a phone in the break room. */
+.admin-shell {
+  display: flex;
+  gap: 12px;
+  flex: 1;
+  align-items: flex-start;
+}
+.admin-nav {
+  width: 172px;
+  flex: none;
+  position: sticky;
+  top: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  background: var(--paper);
+  border: var(--border-piece);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-card);
+  padding: 12px 10px;
+}
+@media (max-width: 760px) {
+  .admin-shell {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .admin-nav {
+    width: auto;
+    position: static;
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: 4px;
+    padding: 8px;
+  }
+  .admin-nav > * {
+    flex: 1 1 auto;
+    white-space: nowrap;
+  }
 }
 
 /* Sonner toast pieces follow the Board look. */

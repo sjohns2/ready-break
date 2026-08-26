@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Baloo_2, Nunito } from "next/font/google";
 import { Toaster } from "@/components/ui/sonner";
 import { Providers } from "./providers";
@@ -21,6 +21,11 @@ const nunito = Nunito({
 export const metadata: Metadata = {
   title: "Ready? Break!",
   description: "Your daily team huddle, on your phone",
+};
+
+// Browser chrome matches the default Aurora scene.
+export const viewport: Viewport = {
+  themeColor: "#0c1a33",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

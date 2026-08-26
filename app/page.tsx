@@ -133,18 +133,20 @@ export default function SignInPage() {
   }
 
   const tab = (id: Mode, label: string) => (
-    <span
+    <button
+      type="button"
       onClick={() => { setMode(id); setForgotOpen(false); }}
+      aria-pressed={mode === id}
       style={{
         font: "var(--text-badge)", fontFamily: "var(--font-display)", textTransform: "uppercase", cursor: "pointer",
-        padding: "5px 12px", borderRadius: "var(--radius-pill)",
+        padding: "7px 13px", borderRadius: "var(--radius-pill)",
         background: mode === id ? "var(--paper)" : "rgba(255,255,255,0.1)",
         color: mode === id ? "var(--ink-on-paper)" : "var(--text-on-scene)",
         border: mode === id ? "var(--border-chip)" : "1.5px solid rgba(255,255,255,0.3)",
       }}
     >
       {label}
-    </span>
+    </button>
   );
 
   const field = (id: string, label: string, node: React.ReactNode) => (
@@ -162,6 +164,7 @@ export default function SignInPage() {
         <div style={{ display: "flex", justifyContent: "center", marginBottom: 6 }}>
           <Wordmark />
         </div>
+        <h1 className="sr-only">Ready? Break! sign-in</h1>
         <div style={{ textAlign: "center", font: "var(--text-sub)", color: "var(--text-section)", marginBottom: 18 }}>
           your daily huddle, on your phone
         </div>
@@ -211,11 +214,11 @@ export default function SignInPage() {
                 Enter your employee ID and we&apos;ll flag it for a manager. They&apos;ll hand you a temp PIN.
               </div>
               {field("code", "Employee ID",
-                <TextField id="code" autoCapitalize="characters" value={employeeCode} onChange={setEmployeeCode} required />)}
+                <TextField id="code" name="employeeCode" autoComplete="off" spellCheck={false} autoCapitalize="characters" value={employeeCode} onChange={setEmployeeCode} required />)}
               <BoardButton type="submit">SEND</BoardButton>
-              <span onClick={() => setForgotOpen(false)} style={{ font: "var(--text-sub)", color: "var(--text-muted)", textDecoration: "underline", cursor: "pointer", textAlign: "center" }}>
+              <button type="button" onClick={() => setForgotOpen(false)} style={{ font: "var(--text-sub)", fontFamily: "var(--font-display)", color: "var(--text-muted)", textDecoration: "underline", cursor: "pointer", textAlign: "center", background: "none", border: "none", padding: "8px 4px" }}>
                 back — I remember it now
-              </span>
+              </button>
             </form>
           </>
         ) : (
@@ -230,7 +233,7 @@ export default function SignInPage() {
             )}
             <form style={{ display: "flex", flexDirection: "column", gap: 10, marginTop: 12 }} onSubmit={handleSubmit}>
               {field("employeeCode", "Employee ID",
-                <TextField id="employeeCode" autoCapitalize="characters" value={employeeCode} onChange={setEmployeeCode} required />)}
+                <TextField id="employeeCode" name="employeeCode" autoComplete="off" spellCheck={false} autoCapitalize="characters" value={employeeCode} onChange={setEmployeeCode} required />)}
               {field("pin", mode === "claim" ? "Choose a 4-digit PIN" : "4-digit PIN",
                 <TextField id="pin" type="password" inputMode="numeric" maxLength={4} value={pin} onChange={(v) => setPin(digits(v))} required />)}
               {mode === "claim" &&
@@ -240,9 +243,9 @@ export default function SignInPage() {
                 {mode === "claim" ? "SET UP & GO 🚀" : "GO"}
               </BoardButton>
               {mode === "signin" && (
-                <span onClick={() => setForgotOpen(true)} style={{ font: "var(--text-sub)", color: "var(--text-muted)", textDecoration: "underline", cursor: "pointer", textAlign: "center" }}>
+                <button type="button" onClick={() => setForgotOpen(true)} style={{ font: "var(--text-sub)", fontFamily: "var(--font-display)", color: "var(--text-muted)", textDecoration: "underline", cursor: "pointer", textAlign: "center", background: "none", border: "none", padding: "8px 4px" }}>
                   forgot your PIN?
-                </span>
+                </button>
               )}
             </form>
           </>

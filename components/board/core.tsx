@@ -48,7 +48,8 @@ export function Badge({
   );
 }
 
-/** Chunky game-piece button. Variants: primary (accent bg), ink (dark), paper (white), feature. */
+/** Chunky game-piece button. Variants: primary (accent bg), ink (dark), paper (white), feature.
+    Presses depress into the shadow; hover lifts slightly (per the Board spec). */
 export function BoardButton({
   children,
   variant = "primary",
@@ -58,6 +59,7 @@ export function BoardButton({
   style,
   onClick,
   ariaLabel,
+  ariaPressed,
 }: {
   children: ReactNode;
   variant?: "primary" | "ink" | "paper" | "feature";
@@ -67,8 +69,10 @@ export function BoardButton({
   style?: CSSProperties;
   onClick?: () => void;
   ariaLabel?: string;
+  ariaPressed?: boolean;
 }) {
   const [pressed, setPressed] = useState(false);
+  const [hover, setHover] = useState(false);
   const palettes: Record<string, CSSProperties> = {
     primary: { background: "var(--primary)", color: "var(--on-primary)" },
     ink: { background: "var(--ink)", color: "var(--paper)" },
@@ -79,23 +83,33 @@ export function BoardButton({
     md: { font: "var(--text-btn)", padding: "11px 18px" },
     sm: { font: "var(--text-badge)", padding: "8px 13px" },
   };
+  const lift = hover && !pressed && !disabled;
   return (
     <button
       type={type}
       onClick={onClick}
       disabled={disabled}
       aria-label={ariaLabel}
+      aria-pressed={ariaPressed}
       onPointerDown={() => !disabled && setPressed(true)}
       onPointerUp={() => setPressed(false)}
-      onPointerLeave={() => setPressed(false)}
+      onPointerEnter={() => setHover(true)}
+      onPointerLeave={() => {
+        setPressed(false);
+        setHover(false);
+      }}
       style={{
         ...(palettes[variant] || palettes.primary),
         ...(sizes[size] || sizes.md),
         fontFamily: "var(--font-display)",
         border: "var(--border-row)",
         borderRadius: "var(--radius-btn)",
-        boxShadow: pressed ? "1px 1px 0 var(--shadow-color)" : "var(--shadow-row)",
-        transform: pressed ? "translate(2px, 2px)" : "none",
+        boxShadow: pressed
+          ? "1px 1px 0 var(--shadow-color)"
+          : lift
+            ? "4px 4px 0 var(--shadow-color)"
+            : "var(--shadow-row)",
+        transform: pressed ? "translate(2px, 2px)" : lift ? "translate(-1px, -1px)" : "none",
         transition: "transform 120ms ease-out, box-shadow 120ms ease-out",
         cursor: disabled ? "default" : "pointer",
         opacity: disabled ? 0.55 : 1,
@@ -109,17 +123,22 @@ export function BoardButton({
   );
 }
 
-/** Input well on a paper piece: recessed paper-2 fill, ink border. */
+/** Input well on a paper piece: recessed paper-2 fill, ink border. Keyboard
+    focus gets the global focus-visible ring (no outline suppression). */
 export function TextField({
   placeholder,
   value,
   onChange,
   style,
   id,
+  name,
   type = "text",
   inputMode,
   maxLength,
   autoCapitalize,
+  autoComplete,
+  spellCheck,
+  ariaLabel,
   required,
 }: {
   placeholder?: string;
@@ -127,19 +146,27 @@ export function TextField({
   onChange?: (v: string) => void;
   style?: CSSProperties;
   id?: string;
+  name?: string;
   type?: string;
   inputMode?: "text" | "numeric";
   maxLength?: number;
   autoCapitalize?: string;
+  autoComplete?: string;
+  spellCheck?: boolean;
+  ariaLabel?: string;
   required?: boolean;
 }) {
   return (
     <input
       id={id}
+      name={name}
       type={type}
       inputMode={inputMode}
       maxLength={maxLength}
       autoCapitalize={autoCapitalize}
+      autoComplete={autoComplete}
+      spellCheck={spellCheck}
+      aria-label={ariaLabel}
       required={required}
       value={value}
       placeholder={placeholder}
@@ -153,7 +180,6 @@ export function TextField({
         fontSize: 14,
         fontFamily: "var(--font-display)",
         color: "var(--ink-on-paper)",
-        outline: "none",
         minWidth: 0,
         width: "100%",
         boxSizing: "border-box",
@@ -172,6 +198,7 @@ export function TextArea({
   style,
   id,
   maxLength,
+  ariaLabel,
 }: {
   placeholder?: string;
   value: string;
@@ -180,12 +207,14 @@ export function TextArea({
   style?: CSSProperties;
   id?: string;
   maxLength?: number;
+  ariaLabel?: string;
 }) {
   return (
     <textarea
       id={id}
       rows={rows}
       maxLength={maxLength}
+      aria-label={ariaLabel}
       value={value}
       placeholder={placeholder}
       onChange={onChange ? (e) => onChange(e.target.value) : undefined}
@@ -198,7 +227,6 @@ export function TextArea({
         fontSize: 14,
         fontFamily: "var(--font-display)",
         color: "var(--ink-on-paper)",
-        outline: "none",
         minWidth: 0,
         width: "100%",
         boxSizing: "border-box",
@@ -209,31 +237,38 @@ export function TextArea({
   );
 }
 
-/** ALL-CAPS tracked section header — the personality carrier ("STUFF WORTH KNOWING"). */
+/** ALL-CAPS tracked section header — the personality carrier ("STUFF WORTH
+    KNOWING"). Renders a real heading (`as="h2"`) when it titles a section so
+    screen readers get page structure; defaults to a div for inline kickers. */
 export function SectionLabel({
   children,
   on = "scene",
+  as: Tag = "div",
   style,
 }: {
   children: ReactNode;
   on?: "scene" | "paper" | "question";
+  as?: "div" | "h1" | "h2" | "h3";
   style?: CSSProperties;
 }) {
   return (
-    <div style={{
+    <Tag style={{
       font: "var(--text-label)",
       fontFamily: "var(--font-display)",
       letterSpacing: "var(--tracking-label)",
       textTransform: "uppercase",
       color: on === "scene" ? "var(--text-section)" : on === "paper" ? "var(--ink-on-paper)" : "var(--label-question)",
+      margin: 0,
       ...style,
     }}>
       {children}
-    </div>
+    </Tag>
   );
 }
 
-/** Modal shell: ink scrim + hero paper piece. Used for announcement details, composers, confirmations. */
+/** Modal shell: ink scrim + hero paper piece. Used for announcement details,
+    composers, confirmations. Dialog semantics: Escape closes, focus moves in
+    on open and returns to the opener on close. */
 export function BoardModal({
   kicker,
   title,
@@ -252,6 +287,26 @@ export function BoardModal({
   style?: CSSProperties;
 }) {
   const [pressed, setPressed] = useState(false);
+  const panelRef = React.useRef<HTMLDivElement>(null);
+  React.useEffect(() => {
+    const opener = document.activeElement as HTMLElement | null;
+    // Focus the first focusable control (usually an input or the ✕),
+    // falling back to the panel itself.
+    const panel = panelRef.current;
+    const first = panel?.querySelector<HTMLElement>(
+      'input, textarea, select, button, [href], [tabindex]:not([tabindex="-1"])',
+    );
+    (first ?? panel)?.focus();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && onClose) onClose();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      opener?.focus?.();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   return (
     <div
       onClick={(e) => { if (e.target === e.currentTarget && onClose) onClose(); }}
@@ -261,9 +316,15 @@ export function BoardModal({
         background: "color-mix(in srgb, var(--ink) 55%, transparent)",
         display: "grid", placeItems: "center",
         padding: 20,
+        overscrollBehavior: "contain",
       }}
     >
-      <div style={{
+      <div
+        ref={panelRef}
+        role="dialog"
+        aria-modal="true"
+        tabIndex={-1}
+        style={{
         background: "var(--paper)",
         border: "var(--border-piece)",
         borderRadius: "var(--radius-card)",
@@ -272,6 +333,7 @@ export function BoardModal({
         width: "min(340px, 100%)",
         maxHeight: "100%",
         overflow: "auto",
+        overscrollBehavior: "contain",
         color: "var(--ink-on-paper)",
         fontFamily: "var(--font-display)",
         ...style,

@@ -55,7 +55,7 @@ export function TriviaControl({ adminId }: { adminId: Id<"admins"> }) {
             />
           ))}
         </div>
-        <div style={{ display: "flex", gap: 9, marginTop: 14 }}>
+        <div style={{ display: "flex", gap: 9, marginTop: 14, flexWrap: "wrap" }}>
           {!revealed ? (
             <BoardButton
               variant="ink"
@@ -143,12 +143,15 @@ export function TriviaControl({ adminId }: { adminId: Id<"admins"> }) {
                   </BoardButton>
                 )}
               </div>
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 7, marginTop: 8 }}>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))", gap: 7, marginTop: 8 }}>
                 {q.options.map((opt, oi) => (
                   <div key={oi} style={{ display: "flex", gap: 6, alignItems: "center" }}>
-                    <span
+                    <button
+                      type="button"
                       onClick={() => setQ(qi, { correctIndex: oi })}
                       title="Mark as the correct answer"
+                      aria-label={`Mark option ${LETTERS[oi]} of question ${qi + 1} as the correct answer`}
+                      aria-pressed={q.correctIndex === oi}
                       style={{
                         width: 26, height: 26, flex: "none",
                         display: "inline-flex", alignItems: "center", justifyContent: "center",
@@ -161,7 +164,7 @@ export function TriviaControl({ adminId }: { adminId: Id<"admins"> }) {
                       }}
                     >
                       {LETTERS[oi]}
-                    </span>
+                    </button>
                     <TextField placeholder={`Option ${LETTERS[oi]}${oi > 1 ? " (optional)" : ""}`} value={opt}
                       onChange={(v) => setQ(qi, { options: q.options.map((o, i) => (i === oi ? v : o)) })}
                       style={{ background: "var(--paper)" }} />

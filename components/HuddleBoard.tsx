@@ -10,7 +10,7 @@ import { useMutation, useQuery } from "convex/react";
 import { toast } from "sonner";
 import { api } from "../convex/_generated/api";
 import type { Doc, Id } from "../convex/_generated/dataModel";
-import { Badge, BoardButton, SectionLabel, TextField } from "@/components/board/core";
+import { Badge, BoardButton, BoardModal, SectionLabel, TextField } from "@/components/board/core";
 import { AnnouncementRow, LetterTile, PaperCard, TileDots, type TileAccent } from "@/components/board/pieces";
 import { errorMessage } from "@/lib/errors";
 import { TRAINING_KIND_LABELS } from "../convex/lib/huddle";
@@ -44,19 +44,23 @@ export function QuestionCard({ huddle, employee, live }: {
   const mine = employee ? answers.find((a) => a.employeeId === employee._id) : undefined;
   const [draft, setDraft] = useState("");
   const [editing, setEditing] = useState(false);
+  const [sending, setSending] = useState(false);
 
   if (!huddle.icebreakerQuestion) return null;
   const interactive = !!employee && live;
   const dotsTotal = Math.max(teamSize, answers.length, 1);
 
   async function send() {
-    if (!employee || !draft.trim()) return;
+    if (!employee || !draft.trim() || sending) return;
+    setSending(true);
     try {
       await submit({ employeeId: employee._id, huddleId: huddle._id, answer: draft });
       toast.success(mine ? "Answer updated!" : "It's on the big screen 🎉");
       setEditing(false);
     } catch (err: unknown) {
       toast.error(errorMessage(err, "Couldn't send your answer."));
+    } finally {
+      setSending(false);
     }
   }
 
@@ -69,26 +73,38 @@ export function QuestionCard({ huddle, employee, live }: {
       <div style={{ font: "var(--text-question)", marginTop: 8 }}>{huddle.icebreakerQuestion}</div>
 
       {interactive && mine && !editing ? (
-        <div style={{ marginTop: 13, font: "var(--text-title)", color: "var(--label-question)" }}>
+        <div aria-live="polite" style={{ marginTop: 13, font: "var(--text-title)", color: "var(--label-question)" }}>
           Sent! &ldquo;{mine.answer}&rdquo; is on the big screen 🎉{" "}
-          <span
-            style={{ font: "var(--text-sub)", textDecoration: "underline", cursor: "pointer", color: "var(--text-muted)" }}
+          <button
+            type="button"
+            style={{ font: "var(--text-sub)", fontFamily: "var(--font-display)", textDecoration: "underline", cursor: "pointer", color: "var(--text-muted)", background: "none", border: "none", padding: "4px 2px" }}
             onClick={() => { setDraft(mine.answer); setEditing(true); }}
           >
             edit
-          </span>
+          </button>
         </div>
       ) : interactive ? (
         <form
           style={{ display: "flex", gap: 8, marginTop: 13 }}
           onSubmit={(e) => { e.preventDefault(); void send(); }}
         >
-          <TextField placeholder="Type it…" value={draft} onChange={setDraft} maxLength={280} />
-          <BoardButton type="submit">GO</BoardButton>
+          <TextField
+            placeholder="Type it…"
+            ariaLabel="Your icebreaker answer"
+            value={draft}
+            onChange={setDraft}
+            maxLength={280}
+          />
+          <BoardButton type="submit" disabled={sending}>GO</BoardButton>
         </form>
       ) : null}
 
-      <TileDots total={dotsTotal} filled={answers.length} style={{ marginTop: 12 }} />
+      <TileDots
+        total={dotsTotal}
+        filled={answers.length}
+        label={`${answers.length} of ${dotsTotal} answered`}
+        style={{ marginTop: 12 }}
+      />
 
       {/* Everyone's answers, once you're on the board (or read-only views). */}
       {answers.length > 0 && (!interactive || mine) && (
@@ -123,7 +139,7 @@ export function AnnouncementsSection({ huddle, postedBy }: { huddle: Huddle; pos
   const modal = open != null ? huddle.announcements[open] : null;
   return (
     <>
-      <SectionLabel style={{ margin: "18px 0 9px" }}>STUFF WORTH KNOWING</SectionLabel>
+      <SectionLabel as="h2" style={{ margin: "18px 0 9px" }}>STUFF WORTH KNOWING</SectionLabel>
       <div style={{ display: "flex", flexDirection: "column", gap: 9 }}>
         {huddle.announcements.map((a, i) => {
           const tile = announcementTile(a, i);
@@ -141,29 +157,22 @@ export function AnnouncementsSection({ huddle, postedBy }: { huddle: Huddle; pos
         })}
       </div>
       {modal && (
-        <div
-          onClick={() => setOpen(null)}
-          style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.55)", display: "flex", alignItems: "center", justifyContent: "center", padding: 20, zIndex: 40 }}
+        <BoardModal
+          kicker={modal.tag || "HEADS UP"}
+          onClose={() => setOpen(null)}
+          style={{ width: "min(350px, 100%)" }}
         >
-          <div onClick={(e) => e.stopPropagation()} style={{ width: "100%", maxWidth: 350 }}>
-            <PaperCard>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                <SectionLabel on="question" style={{ fontSize: 11 }}>{modal.tag || "HEADS UP"}</SectionLabel>
-                <span onClick={() => setOpen(null)} style={{ cursor: "pointer", font: "var(--text-title)" }}>✕</span>
-              </div>
-              <div style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 10 }}>
-                <LetterTile {...announcementTile(modal, open ?? 0)} />
-                <div style={{ font: "var(--text-question)", fontSize: 19 }}>{modal.title}</div>
-              </div>
-              {postedBy && (
-                <div style={{ font: "var(--text-sub)", color: "var(--text-muted)", marginTop: 4 }}>
-                  Posted by {postedBy}
-                </div>
-              )}
-              {modal.body && <div style={{ font: "var(--text-body)", marginTop: 10, whiteSpace: "pre-wrap" }}>{modal.body}</div>}
-            </PaperCard>
+          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+            <LetterTile {...announcementTile(modal, open ?? 0)} />
+            <div style={{ font: "var(--text-question)", fontSize: 19 }}>{modal.title}</div>
           </div>
-        </div>
+          {postedBy && (
+            <div style={{ font: "var(--text-sub)", color: "var(--text-muted)", marginTop: 4 }}>
+              Posted by {postedBy}
+            </div>
+          )}
+          {modal.body && <div style={{ font: "var(--text-body)", marginTop: 10, whiteSpace: "pre-wrap" }}>{modal.body}</div>}
+        </BoardModal>
       )}
     </>
   );
@@ -176,7 +185,7 @@ export function NumbersSection({ huddle }: { huddle: Huddle }) {
   if (numbers.kpis.length === 0 && !numbers.recapNotes) return null;
   return (
     <>
-      <SectionLabel style={{ margin: "18px 0 9px" }}>THE NUMBERS</SectionLabel>
+      <SectionLabel as="h2" style={{ margin: "18px 0 9px" }}>THE NUMBERS</SectionLabel>
       <PaperCard>
         {numbers.kpis.length > 0 && (
           <div style={{ display: "flex", flexDirection: "column" }}>
@@ -188,8 +197,8 @@ export function NumbersSection({ huddle }: { huddle: Huddle }) {
             {numbers.kpis.map((k, i) => (
               <div key={i} style={{ display: "flex", alignItems: "baseline", padding: "7px 0", borderTop: "var(--border-chip)" }}>
                 <span style={{ flex: 1.2, font: "var(--text-title)" }}>{k.label}</span>
-                <span style={{ flex: 1, font: "var(--text-sub)", fontSize: 14 }}>{k.yesterday ?? "—"}</span>
-                <span style={{ flex: 1, font: "var(--text-title)", color: "var(--label-question)" }}>{k.goal ?? "—"}</span>
+                <span style={{ flex: 1, font: "var(--text-sub)", fontSize: 14, fontVariantNumeric: "tabular-nums" }}>{k.yesterday ?? "—"}</span>
+                <span style={{ flex: 1, font: "var(--text-title)", color: "var(--label-question)", fontVariantNumeric: "tabular-nums" }}>{k.goal ?? "—"}</span>
               </div>
             ))}
           </div>
@@ -211,7 +220,7 @@ export function TrainingSection({ huddle }: { huddle: Huddle }) {
   if (!t) return null;
   return (
     <>
-      <SectionLabel style={{ margin: "18px 0 9px" }}>TRAINING TIME</SectionLabel>
+      <SectionLabel as="h2" style={{ margin: "18px 0 9px" }}>TRAINING TIME</SectionLabel>
       <PaperCard>
         <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
           <LetterTile letter="T" accent={3} />
@@ -255,7 +264,7 @@ export function AssignmentsSection({ huddle, employee }: { huddle: Huddle; emplo
   if (rows.length === 0) return null;
   return (
     <>
-      <SectionLabel style={{ margin: "18px 0 9px" }}>ZONES &amp; BREAKS</SectionLabel>
+      <SectionLabel as="h2" style={{ margin: "18px 0 9px" }}>ZONES &amp; BREAKS</SectionLabel>
       {mine && (
         <PaperCard size="row" style={{ marginBottom: 9, background: "var(--live-bg)", color: "var(--on-live)" }}>
           <div style={{ display: "flex", alignItems: "center", gap: 8 }}>

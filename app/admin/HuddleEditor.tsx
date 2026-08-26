@@ -31,8 +31,8 @@ const selectStyle: React.CSSProperties = {
   outline: "none",
 };
 
-function RowButton({ children, onClick }: { children: React.ReactNode; onClick: () => void }) {
-  return <BoardButton variant="paper" size="sm" onClick={onClick}>{children}</BoardButton>;
+function RowButton({ children, onClick, ariaLabel }: { children: React.ReactNode; onClick: () => void; ariaLabel?: string }) {
+  return <BoardButton variant="paper" size="sm" onClick={onClick} ariaLabel={ariaLabel}>{children}</BoardButton>;
 }
 
 export function HuddlesTab({ adminId }: { adminId: Id<"admins"> }) {
@@ -79,7 +79,7 @@ export function HuddlesTab({ adminId }: { adminId: Id<"admins"> }) {
             {h.date === today && <Badge variant="live">TODAY</Badge>}
             <Badge variant={h.status === "published" ? "new" : "chip"}>{h.status}</Badge>
             <span style={{ marginLeft: "auto", display: "flex", gap: 6 }}>
-              <RowButton onClick={() => setEditingId(editingId === h._id ? null : h._id)}>
+              <RowButton ariaLabel={editingId === h._id ? "Close editor" : `Edit huddle ${h.date}`} onClick={() => setEditingId(editingId === h._id ? null : h._id)}>
                 {editingId === h._id ? "CLOSE" : "✏️ EDIT"}
               </RowButton>
               <RowButton
@@ -98,6 +98,7 @@ export function HuddlesTab({ adminId }: { adminId: Id<"admins"> }) {
                     .then(() => { if (editingId === h._id) setEditingId(null); toast.success("Deleted."); })
                     .catch((err: unknown) => toast.error(errorMessage(err, "Couldn't delete.")));
                 }}
+                ariaLabel={`Delete huddle ${h.date}`}
               >
                 🗑
               </RowButton>
@@ -170,14 +171,14 @@ export function HuddleEditor({ adminId, huddle }: { adminId: Id<"admins">; huddl
       <Section label="THE NUMBERS" hint="free text, any units"
         onSave={() => void save({ numbers: { recapNotes: recapNotes.trim() || undefined, kpis: kpis.filter((k) => k.label.trim()) } }, "Numbers")}>
         {kpis.map((k, i) => (
-          <div key={i} style={{ display: "flex", gap: 7 }}>
-            <TextField placeholder="KPI (Sales, UPT…)" value={k.label}
+          <div key={i} style={{ display: "flex", gap: 7, flexWrap: "wrap" }}>
+            <TextField placeholder="KPI (Sales, UPT…)" style={{ minWidth: 120, flex: 1 }} value={k.label}
               onChange={(v) => setKpis((rows) => rows.map((x, j) => (j === i ? { ...x, label: v } : x)))} />
             <TextField placeholder="Yesterday" value={k.yesterday ?? ""}
               onChange={(v) => setKpis((rows) => rows.map((x, j) => (j === i ? { ...x, yesterday: v || undefined } : x)))} />
             <TextField placeholder="Goal" value={k.goal ?? ""}
               onChange={(v) => setKpis((rows) => rows.map((x, j) => (j === i ? { ...x, goal: v || undefined } : x)))} />
-            <RowButton onClick={() => setKpis((rows) => rows.filter((_, j) => j !== i))}>✕</RowButton>
+            <RowButton ariaLabel="Remove KPI row" onClick={() => setKpis((rows) => rows.filter((_, j) => j !== i))}>✕</RowButton>
           </div>
         ))}
         <RowButton onClick={() => setKpis((rows) => [...rows, { label: "" }])}>+ KPI</RowButton>
@@ -204,7 +205,7 @@ export function HuddleEditor({ adminId, huddle }: { adminId: Id<"admins">; huddl
               </select>
               <TextField placeholder="Kicker (STORE CONTEST, FACILITIES…)" value={a.tag ?? ""}
                 onChange={(v) => setAnnouncements((rows) => rows.map((x, j) => (j === i ? { ...x, tag: v || undefined } : x)))} />
-              <RowButton onClick={() => setAnnouncements((rows) => rows.filter((_, j) => j !== i))}>✕</RowButton>
+              <RowButton ariaLabel="Remove announcement" onClick={() => setAnnouncements((rows) => rows.filter((_, j) => j !== i))}>✕</RowButton>
             </div>
             <TextField placeholder="Title — “Lot B closed Thu–Fri”" value={a.title}
               onChange={(v) => setAnnouncements((rows) => rows.map((x, j) => (j === i ? { ...x, title: v } : x)))} />
@@ -253,12 +254,12 @@ export function HuddleEditor({ adminId, huddle }: { adminId: Id<"admins">; huddl
             <TextField placeholder="Link (optional)" value={tUrl} onChange={setTUrl} />
             <TextArea placeholder="Notes (optional)" rows={2} value={tNotes} onChange={setTNotes} />
             {groups.map((g, i) => (
-              <div key={i} style={{ display: "flex", gap: 7 }}>
+              <div key={i} style={{ display: "flex", gap: 7, flexWrap: "wrap" }}>
                 <TextField placeholder="Group name" style={{ maxWidth: 150 }} value={g.name}
                   onChange={(v) => setGroups((rows) => rows.map((x, j) => (j === i ? { ...x, name: v } : x)))} />
                 <TextField placeholder="Members, comma-separated" value={g.members.join(", ")}
                   onChange={(v) => setGroups((rows) => rows.map((x, j) => (j === i ? { ...x, members: v.split(",").map((s) => s.trim()) } : x)))} />
-                <RowButton onClick={() => setGroups((rows) => rows.filter((_, j) => j !== i))}>✕</RowButton>
+                <RowButton ariaLabel="Remove group" onClick={() => setGroups((rows) => rows.filter((_, j) => j !== i))}>✕</RowButton>
               </div>
             ))}
             <RowButton onClick={() => setGroups((rows) => [...rows, { name: `Group ${groups.length + 1}`, members: [] }])}>+ GROUP</RowButton>
@@ -305,7 +306,7 @@ export function HuddleEditor({ adminId, huddle }: { adminId: Id<"admins">; huddl
               onChange={(v) => setAssignments((rows) => rows.map((x, j) => (j === i ? { ...x, zone: v } : x)))} />
             <TextField placeholder="Break" style={{ maxWidth: 90 }} value={a.breakTime ?? ""}
               onChange={(v) => setAssignments((rows) => rows.map((x, j) => (j === i ? { ...x, breakTime: v } : x)))} />
-            <RowButton onClick={() => setAssignments((rows) => rows.filter((_, j) => j !== i))}>✕</RowButton>
+            <RowButton ariaLabel="Remove assignment row" onClick={() => setAssignments((rows) => rows.filter((_, j) => j !== i))}>✕</RowButton>
           </div>
         ))}
         <RowButton onClick={() => setAssignments((rows) => [...rows, { name: "", zone: "" }])}>+ ROW</RowButton>

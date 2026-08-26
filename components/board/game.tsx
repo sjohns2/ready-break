@@ -33,6 +33,19 @@ export function AnswerOption({
   return (
     <div
       onClick={tappable ? onClick : undefined}
+      // The core game action must be a keyboard action too.
+      role={tappable ? "button" : undefined}
+      tabIndex={tappable ? 0 : undefined}
+      onKeyDown={
+        tappable
+          ? (e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                onClick?.();
+              }
+            }
+          : undefined
+      }
       onPointerDown={() => tappable && setPressed(true)}
       onPointerUp={() => setPressed(false)}
       onPointerLeave={() => setPressed(false)}
@@ -97,7 +110,7 @@ export function StreakMeter({
       fontFamily: "var(--font-display)",
       ...style,
     }}>
-      <span style={{ font: "var(--text-badge)", textTransform: "uppercase", letterSpacing: "0.04em", whiteSpace: "nowrap" }}>
+      <span style={{ font: "var(--text-badge)", textTransform: "uppercase", letterSpacing: "0.04em", whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}>
         🔥 {streak} in a row
       </span>
       <TileDots total={max} filled={Math.min(streak, max)} showCount={false} />
@@ -164,9 +177,12 @@ export function RevealBar({
         }} />
       </span>
       <span style={{
-        flex: "none", minWidth: 86,
+        flex: "none", minWidth: 86, maxWidth: "45%",
         font: hot ? "var(--text-title)" : "var(--text-sub)",
         whiteSpace: "nowrap",
+        overflow: "hidden",
+        textOverflow: "ellipsis",
+        fontVariantNumeric: "tabular-nums",
       }}>
         {label}{hot ? " ✓" : ""}{count != null ? " · " + count : ""}
       </span>

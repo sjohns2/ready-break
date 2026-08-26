@@ -88,9 +88,9 @@ export function Approvals({ adminId }: { adminId: Id<"admins"> }) {
               .catch((err: unknown) => toast.error(errorMessage(err, "Couldn't post it.")));
           }}
         >
-          <div style={{ display: "flex", gap: 8 }}>
-            <TextField placeholder="Who" value={to} onChange={setTo} required />
-            <TextField placeholder="Award (optional, e.g. ⭐ team player)" value={award} onChange={setAward} />
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            <TextField placeholder="Who" style={{ flex: 1, minWidth: 140 }} value={to} onChange={setTo} required />
+            <TextField placeholder="Award (optional, e.g. ⭐ team player)" style={{ flex: 1.4, minWidth: 180 }} value={award} onChange={setAward} />
           </div>
           <TextField placeholder="For what?" value={message} onChange={setMessage} maxLength={280} required />
           <BoardButton type="submit" size="sm" style={{ alignSelf: "flex-start" }}>SEND 👏</BoardButton>
