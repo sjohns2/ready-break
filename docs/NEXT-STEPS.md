@@ -74,3 +74,9 @@ the design MCP and implement the same way the rest was done.
   is verified through `bun run test` (convex-test) and UI through
   Playwright against `bun run build && bun run start` with a placeholder
   `NEXT_PUBLIC_CONVEX_URL`.
+- `convex/_generated/api.d.ts` is maintained **by hand** here (codegen
+  needs a deployment): adding/removing a convex module means updating its
+  import list and `fullApi` map to match.
+- Playwright in this sandbox: launch with
+  `executablePath: "/opt/pw-browsers/chromium"`, and install
+  `playwright-core` in the scratchpad directory, not the repo.
