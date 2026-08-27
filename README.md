@@ -1,95 +1,132 @@
 # Ready? Break!
 
-A World Cup bracket prediction game. Round-of-32-and-beyond prediction contest.
-Next.js (App Router) + Convex + Tailwind v4 + shadcn/ui.
-Kahoot-style join (shared code + name), Simple and Advanced brackets, two live
-leaderboards with **Champion** and **Golden Boot** awards.
+A World Cup 2026 bracket prediction game for a trusted pool (office/friends).
+Knockout-stage contest from the Round of 32 onward, with Simple and Advanced
+scoring modes, two live leaderboards, and **Champion** / **Golden Boot** awards.
 
-## R32 = Tutorial Round
+Next.js (App Router) + Convex + Tailwind v4 + shadcn/ui, built with **bun**.
+See [DEPLOY.md](DEPLOY.md) for deployment and data operations.
 
-The Round of 32 is a **free tutorial**:
-- Players can pick R32 winners.
-- **Those picks don't count** toward leaderboard points.
-- The Round of 16 is the first round that counts.
+## How the game works
 
-R32 picks **do not** auto-fill the R16 — the admin seeds R16 manually after the R32 finishes.
+- **Join:** players enter a shared access code (typed, or scanned from `/qr`),
+  their first + last name, and a 4-digit PIN. The PIN (PBKDF2-hashed, never
+  stored in plaintext) lets them recover their bracket on a new device or after
+  a `localStorage` clear. A "Forgot PIN?" flow queues a request that an admin
+  resolves by issuing a one-time temp PIN (forced change on next sign-in).
+- **R32 = tutorial round:** players can pick Round-of-32 winners, but those
+  picks are worth zero points — they exist so everyone learns the UI. The
+  `/reveal` page turns finished R32 matches into a scorecard-style reveal.
+  R32 picks do **not** auto-fill the R16; the admin seeds R16 manually from
+  the real winners.
+- **Scored rounds:** R16 → QF → SF → Final (15 scored slots). The bracket also
+  tracks the Bronze Match (`BM`), auto-filled with the semifinal losers.
+- **Modes:** every pick is either **Simple** (winner only) or **Advanced**
+  (winner + finish method + exact score, including a penalty-shootout score).
+
+## Scoring
+
+R32 is always zero. For every other match:
+
+| Award | Points | Applies to |
+|---|---|---|
+| Winner correct | +3 | both modes |
+| Method correct (FT / AET / PK) | +2 | Advanced |
+| Exact score correct | +2 | Advanced |
+| PK score correct (requires exact score) | +3 | Advanced |
+
+- **Simple board** ranks by winner points; ties broken by closeness of the
+  predicted Final score. Top spot(s) earn the **Champion** award.
+- **Advanced board** (players with any advanced pick) ranks by total points;
+  ties broken by exact-score count, then method-correct count. Top spot(s)
+  earn the **Golden Boot**.
+
+Constants live in `convex/lib/bracket.ts` and `convex/lib/scoring.ts`.
+
+## Lock model (per match)
+
+Each scored match locks individually at its **real kickoff time**, hardcoded
+in `convex/lib/schedule.ts` (`KICKOFFS`, UTC). On top of that:
+
+- **R32** has no kickoff entries — it's governed solely by the manual
+  `r32Locked` switch in `/admin`.
+- **`r16Locked`** doubles as an emergency all-lock for every scored match.
+- Unknown non-R32 slots fail **closed** (locked).
+- Joining closes at the Final's kickoff.
+
+Lock checks run server-side in `convex/picks.ts`: a submission touching a
+locked slot is rejected in its entirety unless it resends the stored pick
+unchanged; stored picks on locked slots always survive a save.
 
 ## Files
+
 ```
 convex/
-  schema.ts          contestants, picks, results, settings (per-round locks)
-  lib/bracket.ts     bracket tree + scoring constants (shared with frontend)
-  access.ts          setup / join / getSettings / migrate
-  picks.ts           savePicks (round-aware lock check) / getPicks / getR32AndR16Teams
-  admin.ts           seedTeams / setResult (no R32 auto-advance) / setLock / updateCodes
-  leaderboard.ts     scoring (skips R32) + two leaderboards
+  schema.ts          contestants (PIN hash), picks, results, settings,
+                     admins, adminActivity
+  access.ts          setup / join / recover / PIN change + reset requests /
+                     setupAdmins / legacy migrate
+  picks.ts           savePicks (per-match lock enforcement) + pick/result queries
+  admin.ts           login, seedTeams, setResult (winner cascade + BM loser
+                     cascade), clearResult (un-advance), locks, PIN-reset queue,
+                     password + access-code rotation, activity feed
+  leaderboard.ts     scoring aggregation, two boards, awards
+  ops.ts             one-shot bulk result entry from the CLI (internalMutation)
+  lib/               bracket tree, kickoff schedule + lock rule, scoring,
+                     PBKDF2 crypto, cascade + migration helpers
 app/
-  page.tsx           join screen
-  bracket/page.tsx   -> components/BracketForm.tsx
-  leaderboard/page.tsx
-  admin/page.tsx     code-gated admin panel (R32 + R16 + lock controls)
-components/
-  BracketForm.tsx    player bracket form (R32 tutorial + R16/F real)
-  ui/                shadcn/ui components
+  page.tsx           redirect: existing session → /dashboard, else /join
+  join/              access-code gate, create-or-recover, forced PIN change
+  dashboard/         player home: progress, next kickoff, lock schedule,
+                     daily recap, award eligibility
+  bracket/           pick flow (card stack, Simple/Advanced per pick)
+  reveal/            R32 tutorial scorecard reveal (confetti on exact calls)
+  leaderboard/       both boards + podium + awards
+  qr/                public scan-to-join display (live access code)
+  admin/             admin panel: login, seeding, results, locks, PIN resets
+components/, lib/    client widgets and helpers (players, reveal state, errors)
+tests/               vitest + convex-test suite (bun run test)
 ```
 
-## Setup
+## Development
+
 ```bash
 bun install
 bunx convex dev            # creates the deployment, generates convex/_generated
 # add NEXT_PUBLIC_CONVEX_URL to .env.local (printed by convex dev)
-bun run dev
+bun run dev                # runs next dev + convex dev together
+
+bun run test               # vitest (convex-test, edge-runtime)
+bun run typecheck          # tsc --noEmit
 ```
 
-Initialize once (Convex dashboard > Functions):
-```
-access:setup  { accessCode: "WORLDCUP", adminCode: "pick-something-private" }
-```
-This creates empty result rows for all 31 slots (16 R32 + 8 R16 + 4 QF + 2 SF + 1 F) and sets the default R16 auto-lock to **2026-07-04 17:00 UTC (1:00 PM ET)**.
+First-time initialization (Convex dashboard or CLI):
 
-If migrating from the old single-`locked` schema:
 ```
-access:migrate  { adminCode: "..." }
+access:setup        { accessCode: "YOUR-CODE" }     # settings + empty result rows (all 32 slots incl. BM)
+access:setupAdmins  { admins: [{ username, displayName, password }] }
 ```
 
-## Run of show (timing matters)
+`access:setup` is idempotent; `setupAdmins` runs once (recover with
+`admin.resetAdminPassword`). If migrating a pre-PIN deployment, run
+`access:migrate` once.
 
-| When | What |
-|---|---|
-| Now → June 28 | Players join via `/` and start filling R32 (tutorial). |
-| **June 28** | Admin seeds the 16 R32 matchups (32 teams) via `/admin`. |
-| June 28 – July 2 | R32 plays out in real tournament. Players can keep editing their tutorial R32 picks. |
-| **Night of July 3** | Admin seeds the 8 R16 matchups via `/admin` (using the actual R32 winners). |
-| Morning of July 4 | Players finalize their R16 picks. |
-| **July 4, 1:00 PM ET** | R16 picks auto-lock. (Default — admin can adjust in `/admin` lock controls.) |
-| July 4 – July 7 | R16 plays out. Admin records each result in `/admin`; winners auto-advance. |
-| July 11+ | QF / SF / Final continue as before. |
+## Admin model
 
-## Scoring
+Admins are username + password accounts (hashed like player PINs) with an
+audit trail in `adminActivity`. Destructive operations (player PIN resets,
+password rotation) re-prompt the caller's password. Recording a result
+auto-advances the winner into the next round — and, for semifinals, the loser
+into the Bronze Match; `clearResult` undoes one level of that cascade.
+`convex/ops.ts` can bulk-apply a round's official results from the CLI,
+skipping anything already recorded by hand (see DEPLOY.md).
 
-Advancement points (both modes): R16 = 1, QF = 2, SF = 4, Champion = 8.
-- **Simple:** advancement points only. Tiebreaker = closeness of predicted final score.
-- **Advanced:** advancement points + 1 (correct FT/PK) + 2 (exact scoreline, incl. PK score).
-  Tiebreakers: exact-score count, then method-correct count.
+## Notes
 
-R32 is excluded from scoring by design (`ROUND_POINTS.R32 = 0` and `leaderboard.ts` skips the round).
-
-Tune any of these in `convex/lib/bracket.ts`.
-
-## Lock model
-
-- **R32:** No default auto-lock. Admin can set an auto-lock time or toggle the manual switch.
-- **R16:** Auto-locks at the configured timestamp (default July 4, 1:00 PM ET). Admin can adjust or override.
-
-A round is **locked** when either:
-1. Its manual switch is on, OR
-2. Its auto-lock timestamp is set and the current time has reached it.
-
-Lock checks happen server-side in `convex/picks.ts`. Submissions targeting a locked round are rejected in their entirety (all-or-nothing).
-
-## Notes / things you may want to add
-
-- Identity is name + shared code (no per-user auth). Fine for an office contest.
-- `contestantId` is in `localStorage`, so a person edits from the same device.
-- 3rd-place match exists in real tournament but isn't tracked here.
-- The tournament lock check uses the Convex server's clock (UTC). Document the ET → UTC mapping when adjusting timestamps.
+- Identity is intentionally lightweight (shared code + name + PIN) — fine for
+  a trusted pool; anyone with the code can join.
+- The 2026 tournament data (kickoff times in `convex/lib/schedule.ts`, R16
+  results in `convex/ops.ts`) is hardcoded for this edition.
+- Light mode only; team "flags" are generated gradient chips, not real flags.
+- Post-tournament status and candidate follow-ups live in
+  [docs/NEXT-STEPS.md](docs/NEXT-STEPS.md).
